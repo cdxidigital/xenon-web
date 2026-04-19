@@ -1,0 +1,135 @@
+{
+  "theme": "DARK",
+  "archetype": "Archetype 4 (Swiss & High-Contrast)",
+  "colors": {
+    "background": {
+      "primary": "#0A0A0A",
+      "secondary": "#111111",
+      "tertiary": "#1A1A1A"
+    },
+    "text": {
+      "primary": "#FFFFFF",
+      "secondary": "#A1A1AA",
+      "muted": "#71717A"
+    },
+    "accent": {
+      "primary": "#E5FF00",
+      "secondary": "#FF3B30",
+      "info": "#007AFF"
+    },
+    "border": {
+      "default": "#27272A",
+      "hover": "#52525B",
+      "active": "#E5FF00"
+    }
+  },
+  "typography": {
+    "fonts": {
+      "heading": "'Azeret Mono', monospace",
+      "body": "'IBM Plex Sans', sans-serif"
+    },
+    "sizes": {
+      "h1": "text-4xl sm:text-5xl tracking-tighter uppercase font-black",
+      "h2": "text-2xl sm:text-3xl tracking-tight uppercase font-bold",
+      "h3": "text-xl sm:text-2xl tracking-tight uppercase",
+      "body": "text-base leading-relaxed",
+      "label": "text-xs tracking-[0.2em] uppercase font-bold"
+    }
+  },
+  "layout_and_spacing": {
+    "grid_strategy": "MODE B: THE CONTROL ROOM GRID",
+    "container": "w-full max-w-screen-2xl mx-auto px-4 sm:px-8",
+    "surface_strategy": "GRID BORDERS (The Technical Look). Exposed skeleton, border-collapse styles. 0px border-radius everywhere.",
+    "spacing": "Dense internally (p-4, p-6) but generous between major sections (py-24)"
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-[#E5FF00] text-black font-bold uppercase tracking-widest rounded-none border border-[#E5FF00] hover:bg-black hover:text-[#E5FF00] transition-colors",
+      "secondary": "bg-transparent text-white border border-[#27272A] rounded-none hover:border-white transition-colors uppercase tracking-widest"
+    },
+    "inputs": {
+      "default": "bg-[#111111] border border-[#27272A] text-white rounded-none focus:border-[#E5FF00] focus:ring-1 focus:ring-[#E5FF00] transition-colors p-3 font-mono"
+    },
+    "cards": {
+      "default": "bg-[#0A0A0A] border border-[#27272A] rounded-none p-6",
+      "interactive": "hover:-translate-y-1 hover:border-[#E5FF00] transition-all"
+    },
+    "tabs": {
+      "list": "bg-transparent border-b border-[#27272A] rounded-none h-auto p-0 flex gap-4",
+      "trigger": "data-[state=active]:border-b-2 data-[state=active]:border-[#E5FF00] data-[state=active]:text-[#E5FF00] rounded-none px-4 py-3 uppercase tracking-widest font-bold font-mono text-sm bg-transparent transition-colors"
+    }
+  },
+  "icons": {
+    "library": "@phosphor-icons/react",
+    "style": "duotone or regular, technical and precise"
+  },
+  "images": [
+    {
+      "url": "https://static.prod-images.emergentagent.com/jobs/1a387170-fd58-4f88-8e38-a55f8efe1b4d/images/9656b499083f33ec8c770d8c30ad5467768ec84787721cef4661a3392ce9680b.png",
+      "category": "hero_background",
+      "description": "Brutalist concrete and metal texture. Use as a low-opacity background (bg-black/90 overlay) in the header or hero banner to add texture."
+    },
+    {
+      "url": "https://static.prod-images.emergentagent.com/jobs/1a387170-fd58-4f88-8e38-a55f8efe1b4d/images/24ba16618f9ae986225c1945705a89c06055391db042f839c62795709e31f2fd.png",
+      "category": "about_section_art",
+      "description": "Abstract cryptography concept art. Place in the 'About' section grid alongside the encryption guarantee text. Wrap in a border-white/20 container."
+    },
+    {
+      "url": "https://images.unsplash.com/photo-1763950866531-82630c26a66b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTB8MHwxfHNlYXJjaHwxfHxwYWRsb2NrJTIwcmF3JTIwbWV0YWx8ZW58MHx8fHwxNzc2NTg1NTk2fDA&ixlib=rb-4.1.0&q=85",
+      "category": "file_dropzone_background",
+      "description": "Pile of metal shavings. Use as a very subtle background image for the File Dropzone (opacity-5, blend-mode-luminosity) to give it a raw feel."
+    }
+  ],
+  "pages": {
+    "home": {
+      "sections": [
+        {
+          "name": "Header",
+          "layout": "Sticky, top-0, z-50. Solid background (#0A0A0A) with a sharp 1px bottom border (#27272A).",
+          "content": "Logo (XENON_ENCRYPT in Azeret Mono), App Version, Global Algorithm Selector Dropdown, Secure Status Indicator (blinking green dot)."
+        },
+        {
+          "name": "Main Workspace (Control Room)",
+          "layout": "Grid cols-1 lg:grid-cols-12 gap-0 border border-[#27272A] mt-8. Everything inside uses border-collapse to expose the grid.",
+          "components": [
+            {
+              "name": "Left Sidebar (Config)",
+              "span": "lg:col-span-3 border-r border-[#27272A] p-6",
+              "content": "Algorithm details, Password Input, Password Strength Meter (segmented progress bar using #E5FF00 and #FF3B30)."
+            },
+            {
+              "name": "Center Stage (Action Area)",
+              "span": "lg:col-span-6 border-r border-[#27272A] p-0",
+              "content": "Shadcn Tabs (Text / File / Keys). Text: Two large textareas (Input/Output) with absolute positioned 'Copy' buttons. File: Massive dropzone using the 'file_dropzone_background' at low opacity. Keys: RSA generation button and dual output cards."
+            },
+            {
+              "name": "Right Sidebar (History)",
+              "span": "lg:col-span-3 p-6",
+              "content": "Recent operations list. Dense text, small monospace font, color-coded operation types (Encrypt=Yellow, Decrypt=White)."
+            }
+          ]
+        },
+        {
+          "name": "About / Guarantees",
+          "layout": "Grid cols-1 lg:grid-cols-2 gap-12 py-24",
+          "content": "Left: 'about_section_art' image with sharp borders. Right: Giant typography explaining AES-256-GCM and zero-knowledge architecture. Use 1px borders and grid alignments."
+        }
+      ]
+    }
+  },
+  "animations": {
+    "interactions": "Harsh, instant transitions for borders and backgrounds. No soft fading. 100ms ease-out.",
+    "loaders": "ASCII spinners or fast dashed border tracing (The Tracing Beam effect) for encryption in progress."
+  },
+  "testing": {
+    "attributes": "All inputs, buttons, and tabs must include `data-testid` attributes (e.g., `data-testid=\"algo-select\"`, `data-testid=\"encrypt-btn\"`)."
+  },
+  "instructions_to_main_agent": [
+    "Use pure Tailwind CSS to construct the 'border-collapse' grid layouts. Do not rely heavily on pre-styled layout components that hide the structure.",
+    "For Shadcn components, modify their styles to have 0px border-radius (`rounded-none`). Replace default focus rings with sharp `#E5FF00` borders.",
+    "Do not use generic sans-serif fonts for headings. strictly use Azeret Mono for any large text or labels, and IBM Plex Sans for long form text.",
+    "Use the provided image URLs exclusively. The 'file_dropzone_background' should be extremely subtle so text remains readable.",
+    "Ensure the Password Strength Meter is a segmented bar (e.g., 4 blocks) rather than a smooth gradient.",
+    "Never use pure #000000; use #0A0A0A for the main background to avoid true-black smearing on OLED displays."
+  ]
+}
