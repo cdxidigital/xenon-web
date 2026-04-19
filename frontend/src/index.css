@@ -1,115 +1,220 @@
+@import url('https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@400;500;700;900&family=IBM+Plex+Sans:wght@300;400;500;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+:root {
+    --bg-primary: #0A0A0A;
+    --bg-secondary: #111111;
+    --bg-tertiary: #1A1A1A;
+    --fg-primary: #FFFFFF;
+    --fg-secondary: #A1A1AA;
+    --fg-muted: #71717A;
+    --accent: #E5FF00;
+    --accent-danger: #FF3B30;
+    --border: #27272A;
+    --border-hover: #52525B;
+}
+
+html, body, #root {
+    background: var(--bg-primary);
+    color: var(--fg-primary);
+    min-height: 100vh;
+}
+
 body {
     margin: 0;
-    font-family:
-        -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen",
-        "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue",
-        sans-serif;
+    font-family: 'IBM Plex Sans', -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    letter-spacing: -0.01em;
 }
 
-code {
-    font-family:
-        source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
+.font-mono,
+code, pre, textarea.ciphertext {
+    font-family: 'Azeret Mono', 'Courier New', monospace;
 }
 
-@layer base {
-    :root {
-        --background: 0 0% 100%;
-        --foreground: 0 0% 3.9%;
-        --card: 0 0% 100%;
-        --card-foreground: 0 0% 3.9%;
-        --popover: 0 0% 100%;
-        --popover-foreground: 0 0% 3.9%;
-        --primary: 0 0% 9%;
-        --primary-foreground: 0 0% 98%;
-        --secondary: 0 0% 96.1%;
-        --secondary-foreground: 0 0% 9%;
-        --muted: 0 0% 96.1%;
-        --muted-foreground: 0 0% 45.1%;
-        --accent: 0 0% 96.1%;
-        --accent-foreground: 0 0% 9%;
-        --destructive: 0 84.2% 60.2%;
-        --destructive-foreground: 0 0% 98%;
-        --border: 0 0% 89.8%;
-        --input: 0 0% 89.8%;
-        --ring: 0 0% 3.9%;
-        --chart-1: 12 76% 61%;
-        --chart-2: 173 58% 39%;
-        --chart-3: 197 37% 24%;
-        --chart-4: 43 74% 66%;
-        --chart-5: 27 87% 67%;
-        --radius: 0.5rem;
-    }
-    .dark {
-        --background: 0 0% 3.9%;
-        --foreground: 0 0% 98%;
-        --card: 0 0% 3.9%;
-        --card-foreground: 0 0% 98%;
-        --popover: 0 0% 3.9%;
-        --popover-foreground: 0 0% 98%;
-        --primary: 0 0% 98%;
-        --primary-foreground: 0 0% 9%;
-        --secondary: 0 0% 14.9%;
-        --secondary-foreground: 0 0% 98%;
-        --muted: 0 0% 14.9%;
-        --muted-foreground: 0 0% 63.9%;
-        --accent: 0 0% 14.9%;
-        --accent-foreground: 0 0% 98%;
-        --destructive: 0 62.8% 30.6%;
-        --destructive-foreground: 0 0% 98%;
-        --border: 0 0% 14.9%;
-        --input: 0 0% 14.9%;
-        --ring: 0 0% 83.1%;
-        --chart-1: 220 70% 50%;
-        --chart-2: 160 60% 45%;
-        --chart-3: 30 80% 55%;
-        --chart-4: 280 65% 60%;
-        --chart-5: 340 75% 55%;
-    }
+::selection { background: var(--accent); color: #000; }
+
+/* Sharp scrollbars */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--bg-secondary); }
+::-webkit-scrollbar-thumb { background: var(--border); border: 2px solid var(--bg-secondary); }
+::-webkit-scrollbar-thumb:hover { background: var(--border-hover); }
+
+/* Blinking status dot */
+@keyframes xenon-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0.25; } }
+.xenon-blink { animation: xenon-blink 1.6s infinite; }
+
+/* Dashed border trace for loading */
+@keyframes xenon-trace { to { background-position: 200% 0; } }
+.xenon-loading {
+    background-image: repeating-linear-gradient(90deg, var(--accent) 0 10px, transparent 10px 20px);
+    background-size: 200% 2px;
+    background-repeat: no-repeat;
+    background-position: 0 100%;
+    animation: xenon-trace 1s linear infinite;
 }
 
-@layer base {
-    * {
-        @apply border-border;
-    }
-    body {
-        @apply bg-background text-foreground;
-    }
+/* Grid background noise overlay */
+.xenon-noise {
+    background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 48px 48px;
+    background-position: -1px -1px;
 }
 
-@layer base {
-    [data-debug-wrapper="true"] {
-        display: contents !important;
-    }
-
-    [data-debug-wrapper="true"] > * {
-        margin-left: inherit;
-        margin-right: inherit;
-        margin-top: inherit;
-        margin-bottom: inherit;
-        padding-left: inherit;
-        padding-right: inherit;
-        padding-top: inherit;
-        padding-bottom: inherit;
-        column-gap: inherit;
-        row-gap: inherit;
-        gap: inherit;
-        border-left-width: inherit;
-        border-right-width: inherit;
-        border-top-width: inherit;
-        border-bottom-width: inherit;
-        border-left-style: inherit;
-        border-right-style: inherit;
-        border-top-style: inherit;
-        border-bottom-style: inherit;
-        border-left-color: inherit;
-        border-right-color: inherit;
-        border-top-color: inherit;
-        border-bottom-color: inherit;
-    }
+/* Buttons */
+.btn-primary {
+    background: var(--accent);
+    color: #000;
+    font-family: 'Azeret Mono', monospace;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 0.75rem 1.25rem;
+    border: 1px solid var(--accent);
+    transition: background 100ms ease-out, color 100ms ease-out;
+    cursor: pointer;
+    font-size: 0.8rem;
 }
+.btn-primary:hover { background: #000; color: var(--accent); }
+.btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.btn-secondary {
+    background: transparent;
+    color: var(--fg-primary);
+    font-family: 'Azeret Mono', monospace;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 0.75rem 1.25rem;
+    border: 1px solid var(--border);
+    transition: border-color 100ms ease-out, color 100ms ease-out;
+    cursor: pointer;
+    font-size: 0.8rem;
+}
+.btn-secondary:hover { border-color: var(--fg-primary); }
+
+.btn-danger {
+    background: transparent;
+    color: var(--accent-danger);
+    border: 1px solid var(--accent-danger);
+    font-family: 'Azeret Mono', monospace;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 0.5rem 1rem;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: background 100ms ease-out, color 100ms ease-out;
+}
+.btn-danger:hover { background: var(--accent-danger); color: #000; }
+
+.btn-ghost {
+    background: transparent;
+    color: var(--fg-secondary);
+    border: 1px solid transparent;
+    font-family: 'Azeret Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 0.4rem 0.6rem;
+    cursor: pointer;
+    transition: color 100ms ease-out, border-color 100ms ease-out;
+}
+.btn-ghost:hover { color: var(--accent); border-color: var(--border); }
+
+/* Inputs */
+.xenon-input, .xenon-textarea {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    color: var(--fg-primary);
+    padding: 0.75rem 1rem;
+    width: 100%;
+    font-family: 'Azeret Mono', monospace;
+    font-size: 0.85rem;
+    outline: none;
+    transition: border-color 100ms ease-out, box-shadow 100ms ease-out;
+}
+.xenon-input:focus, .xenon-textarea:focus {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+.xenon-input::placeholder, .xenon-textarea::placeholder { color: var(--fg-muted); }
+
+.xenon-textarea {
+    resize: vertical;
+    min-height: 160px;
+    line-height: 1.55;
+}
+
+/* Labels */
+.xenon-label {
+    font-family: 'Azeret Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    font-weight: 700;
+    color: var(--fg-secondary);
+    display: block;
+    margin-bottom: 0.5rem;
+}
+
+/* Strength meter segments */
+.strength-seg {
+    height: 6px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    flex: 1;
+    transition: background 120ms ease-out, border-color 120ms ease-out;
+}
+.strength-seg.weak    { background: var(--accent-danger); border-color: var(--accent-danger); }
+.strength-seg.medium  { background: #FFB547; border-color: #FFB547; }
+.strength-seg.strong  { background: var(--accent); border-color: var(--accent); }
+
+/* Dropzone */
+.xenon-dropzone {
+    border: 1px dashed var(--border);
+    background:
+        linear-gradient(rgba(10,10,10,0.92), rgba(10,10,10,0.92)),
+        url('https://images.unsplash.com/photo-1763950866531-82630c26a66b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTB8MHwxfHNlYXJjaHwxfHxwYWRsb2NrJTIwcmF3JTIwbWV0YWx8ZW58MHx8fHwxNzc2NTg1NTk2fDA&ixlib=rb-4.1.0&q=85') center/cover;
+    padding: 3rem 2rem;
+    text-align: center;
+    transition: border-color 100ms ease-out;
+    cursor: pointer;
+}
+.xenon-dropzone:hover, .xenon-dropzone.drag {
+    border-color: var(--accent);
+    border-style: solid;
+}
+
+/* Toast */
+.xenon-toast {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    background: var(--bg-primary);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 0.75rem 1.25rem;
+    font-family: 'Azeret Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    z-index: 100;
+}
+.xenon-toast.error { border-color: var(--accent-danger); color: var(--accent-danger); }
+
+/* No border radius anywhere */
+* { border-radius: 0 !important; }
+
+/* Utility: thin divider */
+.xenon-divider { height: 1px; background: var(--border); width: 100%; }
+
+/* History entry */
+.history-row { border-top: 1px solid var(--border); padding: 0.75rem 0.25rem; font-family: 'Azeret Mono', monospace; font-size: 0.72rem; }
+.history-row:first-child { border-top: none; }
