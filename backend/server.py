@@ -1,18 +1,45 @@
-"""Xenon Encrypt — FastAPI backend for text/file/RSA encryption."""
+"""Xenon Messenger — FastAPI backend.
+
+Features:
+- BBM-style PIN authentication (8-char alphanumeric, unambiguous chars)
+- Contacts add/remove by PIN
+- 1-to-1 and group conversations
+- E2E-encrypted messages (client supplies ciphertext + per-recipient AES-key envelopes)
+- File/image/voice attachments (stored in MongoDB as base64)
+- Real-time delivery via WebSocket (presence, typing, new messages, read receipts)
+- Disappearing messages via TTL (MongoDB TTL index on expires_at)
+"""
+from __future__ import annotations
+
+import asyncio
 import base64
 import json
 import logging
 import os
+import random
+import string
+import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Set
 
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding as asym_padding, rsa
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
-from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+import bcrypt
+import jwt
 from dotenv import load_dotenv
-from fastapi import APIRouter, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    File,
+    HTTPException,
+    Request,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.responses import Response
+from fastapi.security import HTTPBearer
+from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
 from starlette.middleware.cors import CORSMiddleware
 
@@ -23,306 +50,689 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
-logger = logging.getLogger("xenon")
+logger = logging.getLogger("xenon-messenger")
 
-app = FastAPI(title="Xenon Encrypt API")
+# ------------- Config -------------
+
+JWT_SECRET = os.environ["JWT_SECRET"]
+JWT_ALGORITHM = "HS256"
+JWT_EXP_DAYS = 7
+PIN_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O/1/I
+PIN_LENGTH = 8
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB per attachment
+
+mongo_url = os.environ["MONGO_URL"]
+client = AsyncIOMotorClient(mongo_url)
+db = client[os.environ["DB_NAME"]]
+
+app = FastAPI(title="Xenon Messenger")
 api_router = APIRouter(prefix="/api")
+bearer_scheme = HTTPBearer(auto_error=False)
 
-# ---------- Crypto helpers ----------
+# ------------- Helpers -------------
 
-MAGIC = b"XENON1"
-ALG_AES = 0x01
-ALG_CHACHA = 0x02
-PBKDF2_ITERATIONS = 200_000
-SALT_LEN = 16
-NONCE_LEN_AES = 12
-NONCE_LEN_CHACHA = 12
-KEY_LEN = 32
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
-def _derive_key(password: str, salt: bytes) -> bytes:
-    kdf = PBKDF2HMAC(
-        algorithm=hashes.SHA256(),
-        length=KEY_LEN,
-        salt=salt,
-        iterations=PBKDF2_ITERATIONS,
-    )
-    return kdf.derive(password.encode("utf-8"))
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
 
 
-def _cipher_for(alg: str):
-    alg = alg.lower()
-    if alg in ("aes-256-gcm", "aes", "aes256"):
-        return "aes-256-gcm", ALG_AES
-    if alg in ("chacha20-poly1305", "chacha", "chacha20"):
-        return "chacha20-poly1305", ALG_CHACHA
-    raise HTTPException(status_code=400, detail=f"Unsupported algorithm: {alg}")
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(rounds=10)).decode("utf-8")
 
 
-def _encrypt_bytes(plaintext: bytes, password: str, alg: str) -> bytes:
-    """Return XENON1 binary token: MAGIC|alg(1)|salt(16)|nonce(12)|ciphertext+tag."""
-    canonical, alg_byte = _cipher_for(alg)
-    salt = os.urandom(SALT_LEN)
-    key = _derive_key(password, salt)
-    nonce = os.urandom(NONCE_LEN_AES)
-    aead = AESGCM(key) if alg_byte == ALG_AES else ChaCha20Poly1305(key)
-    ct = aead.encrypt(nonce, plaintext, None)
-    return MAGIC + bytes([alg_byte]) + salt + nonce + ct
-
-
-def _decrypt_bytes(blob: bytes, password: str) -> bytes:
-    if len(blob) < len(MAGIC) + 1 + SALT_LEN + NONCE_LEN_AES + 16:
-        raise HTTPException(status_code=400, detail="Ciphertext too short or malformed")
-    if blob[: len(MAGIC)] != MAGIC:
-        raise HTTPException(status_code=400, detail="Invalid Xenon ciphertext header")
-    idx = len(MAGIC)
-    alg_byte = blob[idx]
-    idx += 1
-    salt = blob[idx : idx + SALT_LEN]
-    idx += SALT_LEN
-    nonce = blob[idx : idx + NONCE_LEN_AES]
-    idx += NONCE_LEN_AES
-    ct = blob[idx:]
-    key = _derive_key(password, salt)
+def verify_password(plain: str, hashed: str) -> bool:
     try:
-        if alg_byte == ALG_AES:
-            return AESGCM(key).decrypt(nonce, ct, None)
-        if alg_byte == ALG_CHACHA:
-            return ChaCha20Poly1305(key).decrypt(nonce, ct, None)
-        raise HTTPException(status_code=400, detail="Unknown algorithm byte")
-    except HTTPException:
-        raise
+        return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
     except Exception:
-        raise HTTPException(
-            status_code=400,
-            detail="Decryption failed — wrong password or corrupted payload.",
-        )
+        return False
 
 
-# ---------- Schemas ----------
-
-class TextEncryptIn(BaseModel):
-    plaintext: str = Field(..., min_length=1)
-    password: str = Field(..., min_length=1)
-    algorithm: Literal["aes-256-gcm", "chacha20-poly1305"] = "aes-256-gcm"
-
-
-class TextEncryptOut(BaseModel):
-    ciphertext: str  # base64
-    algorithm: str
-    bytes_out: int
+def create_token(user_id: str, pin: str) -> str:
+    payload = {
+        "sub": user_id,
+        "pin": pin,
+        "iat": int(now_utc().timestamp()),
+        "exp": int((now_utc() + timedelta(days=JWT_EXP_DAYS)).timestamp()),
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
-class TextDecryptIn(BaseModel):
-    ciphertext: str
-    password: str
+def decode_token(token: str) -> Dict[str, Any]:
+    try:
+        return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token")
 
 
-class TextDecryptOut(BaseModel):
-    plaintext: str
-    algorithm: str
+def gen_pin() -> str:
+    return "".join(random.choices(PIN_ALPHABET, k=PIN_LENGTH))
 
 
-class RSAKeyOut(BaseModel):
-    public_key_pem: str
-    private_key_pem: str
-    fingerprint: str
-    key_size: int
+def gen_avatar_color() -> str:
+    palette = [
+        "#F5A524", "#F87171", "#60A5FA", "#34D399", "#A78BFA",
+        "#F472B6", "#FBBF24", "#22D3EE", "#FB923C", "#4ADE80",
+    ]
+    return random.choice(palette)
 
 
-class RSAEncryptIn(BaseModel):
-    plaintext: str = Field(..., min_length=1)
-    public_key_pem: str
-
-
-class RSAEncryptOut(BaseModel):
-    ciphertext: str
-
-
-class RSADecryptIn(BaseModel):
-    ciphertext: str
-    private_key_pem: str
-    passphrase: Optional[str] = None
-
-
-class RSADecryptOut(BaseModel):
-    plaintext: str
-
-
-# ---------- Routes ----------
-
-@api_router.get("/")
-async def root():
-    return {"app": "xenon-encrypt", "status": "online", "version": "1.0.0"}
-
-
-@api_router.get("/algorithms")
-async def algorithms():
+def user_public(u: dict) -> dict:
     return {
-        "symmetric": [
-            {"id": "aes-256-gcm", "name": "AES-256-GCM", "key_derivation": "PBKDF2-SHA256", "iterations": PBKDF2_ITERATIONS},
-            {"id": "chacha20-poly1305", "name": "ChaCha20-Poly1305", "key_derivation": "PBKDF2-SHA256", "iterations": PBKDF2_ITERATIONS},
-        ],
-        "asymmetric": [{"id": "rsa-2048", "name": "RSA-2048 + OAEP-SHA256"}],
+        "id": u["id"],
+        "username": u["username"],
+        "pin": u["pin"],
+        "public_key": u.get("public_key", ""),
+        "avatar_color": u.get("avatar_color", "#F5A524"),
+        "created_at": u.get("created_at"),
+        "last_seen": u.get("last_seen"),
     }
 
 
-@api_router.post("/encrypt/text", response_model=TextEncryptOut)
-async def encrypt_text(body: TextEncryptIn):
-    blob = _encrypt_bytes(body.plaintext.encode("utf-8"), body.password, body.algorithm)
-    return TextEncryptOut(
-        ciphertext=base64.b64encode(blob).decode("ascii"),
-        algorithm=body.algorithm,
-        bytes_out=len(blob),
+async def get_current_user(request: Request) -> dict:
+    auth = request.headers.get("Authorization", "")
+    if not auth.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    token = auth[7:].strip()
+    payload = decode_token(token)
+    user_id = payload.get("sub")
+    user = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    return user
+
+
+async def get_ws_user(token: str) -> Optional[dict]:
+    try:
+        payload = decode_token(token)
+    except HTTPException:
+        return None
+    user = await db.users.find_one({"id": payload.get("sub")}, {"_id": 0})
+    return user
+
+
+# ------------- Schemas -------------
+
+class RegisterIn(BaseModel):
+    username: str = Field(..., min_length=2, max_length=24)
+    password: str = Field(..., min_length=6, max_length=128)
+    public_key: str = Field(..., min_length=10, max_length=4096)
+
+
+class LoginIn(BaseModel):
+    pin: str = Field(..., min_length=PIN_LENGTH, max_length=PIN_LENGTH)
+    password: str = Field(..., min_length=1)
+
+
+class AddContactIn(BaseModel):
+    pin: str = Field(..., min_length=PIN_LENGTH, max_length=PIN_LENGTH)
+
+
+class CreateDMIn(BaseModel):
+    pin: str = Field(..., min_length=PIN_LENGTH, max_length=PIN_LENGTH)
+
+
+class CreateGroupIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    member_pins: List[str] = Field(..., min_length=1, max_length=49)
+
+
+class SendMessageIn(BaseModel):
+    ciphertext: str  # base64 (client-side encrypted)
+    iv: str  # base64 nonce
+    encrypted_keys: Dict[str, str]  # {user_id: b64_rsa_encrypted_aes_key}
+    kind: Literal["text", "image", "file", "voice"] = "text"
+    attachment_id: Optional[str] = None
+    attachment_name: Optional[str] = None
+    attachment_size: Optional[int] = None
+    duration_ms: Optional[int] = None
+    disappearing_seconds: Optional[int] = None
+
+
+class UpdateDisappearingIn(BaseModel):
+    disappearing_seconds: Optional[int] = Field(None, ge=0, le=7 * 24 * 3600)
+
+
+# ------------- Startup: indexes -------------
+
+@app.on_event("startup")
+async def on_start():
+    await db.users.create_index("id", unique=True)
+    await db.users.create_index("pin", unique=True)
+    await db.users.create_index("username")
+    await db.contacts.create_index([("owner_id", 1), ("contact_id", 1)], unique=True)
+    await db.conversations.create_index("id", unique=True)
+    await db.conversations.create_index("members")
+    await db.messages.create_index("id", unique=True)
+    await db.messages.create_index([("conversation_id", 1), ("created_at", 1)])
+    # Disappearing messages: TTL on expires_at
+    await db.messages.create_index("expires_at", expireAfterSeconds=0)
+    await db.attachments.create_index("id", unique=True)
+    logger.info("MongoDB indexes ready.")
+
+
+@app.on_event("shutdown")
+async def on_stop():
+    client.close()
+
+
+# ------------- Auth -------------
+
+@api_router.post("/auth/register")
+async def register(body: RegisterIn):
+    # Generate unique PIN
+    for _ in range(25):
+        pin = gen_pin()
+        exists = await db.users.find_one({"pin": pin})
+        if not exists:
+            break
+    else:
+        raise HTTPException(status_code=500, detail="Failed to generate PIN")
+
+    user_id = str(uuid.uuid4())
+    doc = {
+        "id": user_id,
+        "username": body.username.strip(),
+        "pin": pin,
+        "password_hash": hash_password(body.password),
+        "public_key": body.public_key,
+        "avatar_color": gen_avatar_color(),
+        "created_at": now_iso(),
+        "last_seen": now_iso(),
+    }
+    await db.users.insert_one(doc)
+    doc.pop("_id", None)
+    token = create_token(user_id, pin)
+    return {"token": token, "user": user_public(doc)}
+
+
+@api_router.post("/auth/login")
+async def login(body: LoginIn):
+    pin = body.pin.upper().strip()
+    user = await db.users.find_one({"pin": pin}, {"_id": 0})
+    if not user or not verify_password(body.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid PIN or password")
+    await db.users.update_one({"id": user["id"]}, {"$set": {"last_seen": now_iso()}})
+    token = create_token(user["id"], user["pin"])
+    return {"token": token, "user": user_public(user)}
+
+
+@api_router.get("/auth/me")
+async def me(user: dict = Depends(get_current_user)):
+    return user_public(user)
+
+
+@api_router.get("/users/by-pin/{pin}")
+async def user_by_pin(pin: str, _user: dict = Depends(get_current_user)):
+    pin = pin.upper().strip()
+    u = await db.users.find_one({"pin": pin}, {"_id": 0})
+    if not u:
+        raise HTTPException(status_code=404, detail="No user with that PIN")
+    return user_public(u)
+
+
+# ------------- Contacts -------------
+
+@api_router.get("/contacts")
+async def list_contacts(user: dict = Depends(get_current_user)):
+    rows = await db.contacts.find({"owner_id": user["id"]}, {"_id": 0}).to_list(500)
+    out = []
+    for r in rows:
+        c = await db.users.find_one({"id": r["contact_id"]}, {"_id": 0})
+        if c:
+            out.append({**user_public(c), "added_at": r.get("added_at")})
+    return out
+
+
+@api_router.post("/contacts/add")
+async def add_contact(body: AddContactIn, user: dict = Depends(get_current_user)):
+    pin = body.pin.upper().strip()
+    if pin == user["pin"]:
+        raise HTTPException(status_code=400, detail="You cannot add yourself")
+    target = await db.users.find_one({"pin": pin}, {"_id": 0})
+    if not target:
+        raise HTTPException(status_code=404, detail="No user with that PIN")
+    existing = await db.contacts.find_one({"owner_id": user["id"], "contact_id": target["id"]})
+    if existing:
+        return {**user_public(target), "added_at": existing.get("added_at")}
+    rec = {
+        "id": str(uuid.uuid4()),
+        "owner_id": user["id"],
+        "contact_id": target["id"],
+        "added_at": now_iso(),
+    }
+    await db.contacts.insert_one(rec)
+    rec.pop("_id", None)
+    # Auto-reciprocate (BBM-style: add goes both ways)
+    reverse = await db.contacts.find_one({"owner_id": target["id"], "contact_id": user["id"]})
+    if not reverse:
+        await db.contacts.insert_one({
+            "id": str(uuid.uuid4()),
+            "owner_id": target["id"],
+            "contact_id": user["id"],
+            "added_at": now_iso(),
+        })
+    return {**user_public(target), "added_at": rec["added_at"]}
+
+
+@api_router.delete("/contacts/{contact_id}")
+async def remove_contact(contact_id: str, user: dict = Depends(get_current_user)):
+    await db.contacts.delete_one({"owner_id": user["id"], "contact_id": contact_id})
+    return {"ok": True}
+
+
+# ------------- Conversations -------------
+
+async def _serialize_conversation(conv: dict, current_user_id: str) -> dict:
+    member_users = await db.users.find({"id": {"$in": conv["members"]}}, {"_id": 0}).to_list(50)
+    members_pub = [user_public(m) for m in member_users]
+    last = await db.messages.find(
+        {"conversation_id": conv["id"]}, {"_id": 0}
+    ).sort("created_at", -1).limit(1).to_list(1)
+    last_msg = last[0] if last else None
+    # unread count
+    unread = await db.messages.count_documents({
+        "conversation_id": conv["id"],
+        "sender_id": {"$ne": current_user_id},
+        "read_by": {"$nin": [current_user_id]},
+    })
+    return {
+        "id": conv["id"],
+        "type": conv["type"],
+        "name": conv.get("name"),
+        "members": members_pub,
+        "admin_id": conv.get("admin_id"),
+        "disappearing_seconds": conv.get("disappearing_seconds", 0),
+        "created_at": conv.get("created_at"),
+        "last_message_at": conv.get("last_message_at"),
+        "last_message_preview": {
+            "kind": last_msg["kind"],
+            "sender_id": last_msg["sender_id"],
+            "created_at": last_msg["created_at"],
+        } if last_msg else None,
+        "unread_count": unread,
+    }
+
+
+@api_router.get("/conversations")
+async def list_conversations(user: dict = Depends(get_current_user)):
+    rows = await db.conversations.find(
+        {"members": user["id"]}, {"_id": 0}
+    ).sort("last_message_at", -1).to_list(200)
+    return [await _serialize_conversation(c, user["id"]) for c in rows]
+
+
+@api_router.post("/conversations/dm")
+async def create_dm(body: CreateDMIn, user: dict = Depends(get_current_user)):
+    pin = body.pin.upper().strip()
+    if pin == user["pin"]:
+        raise HTTPException(status_code=400, detail="Cannot DM yourself")
+    target = await db.users.find_one({"pin": pin}, {"_id": 0})
+    if not target:
+        raise HTTPException(status_code=404, detail="No user with that PIN")
+    # Look for existing DM
+    existing = await db.conversations.find_one(
+        {"type": "dm", "members": {"$all": [user["id"], target["id"]], "$size": 2}},
+        {"_id": 0},
     )
+    if existing:
+        return await _serialize_conversation(existing, user["id"])
+    conv = {
+        "id": str(uuid.uuid4()),
+        "type": "dm",
+        "name": None,
+        "members": [user["id"], target["id"]],
+        "admin_id": None,
+        "disappearing_seconds": 0,
+        "created_at": now_iso(),
+        "last_message_at": now_iso(),
+    }
+    await db.conversations.insert_one(conv)
+    # auto-add as contact both ways
+    for owner, contact in [(user["id"], target["id"]), (target["id"], user["id"])]:
+        if not await db.contacts.find_one({"owner_id": owner, "contact_id": contact}):
+            await db.contacts.insert_one({
+                "id": str(uuid.uuid4()),
+                "owner_id": owner,
+                "contact_id": contact,
+                "added_at": now_iso(),
+            })
+    await broadcast_conversation_update(conv)
+    return await _serialize_conversation(conv, user["id"])
 
 
-@api_router.post("/decrypt/text", response_model=TextDecryptOut)
-async def decrypt_text(body: TextDecryptIn):
-    try:
-        blob = base64.b64decode(body.ciphertext.strip(), validate=False)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Ciphertext is not valid base64")
-    plaintext = _decrypt_bytes(blob, body.password)
-    alg_byte = blob[len(MAGIC)]
-    alg_name = "aes-256-gcm" if alg_byte == ALG_AES else "chacha20-poly1305"
-    try:
-        decoded = plaintext.decode("utf-8")
-    except UnicodeDecodeError:
+@api_router.post("/conversations/group")
+async def create_group(body: CreateGroupIn, user: dict = Depends(get_current_user)):
+    pins = list({p.upper().strip() for p in body.member_pins if p.strip()})
+    if not pins:
+        raise HTTPException(status_code=400, detail="Add at least one member")
+    members = await db.users.find({"pin": {"$in": pins}}, {"_id": 0}).to_list(50)
+    member_ids = [m["id"] for m in members]
+    if user["id"] not in member_ids:
+        member_ids.append(user["id"])
+    if len(member_ids) < 2:
+        raise HTTPException(status_code=400, detail="Group needs at least 2 members")
+    conv = {
+        "id": str(uuid.uuid4()),
+        "type": "group",
+        "name": body.name.strip(),
+        "members": member_ids,
+        "admin_id": user["id"],
+        "disappearing_seconds": 0,
+        "created_at": now_iso(),
+        "last_message_at": now_iso(),
+    }
+    await db.conversations.insert_one(conv)
+    conv.pop("_id", None)
+    await broadcast_conversation_update(conv)
+    return await _serialize_conversation(conv, user["id"])
+
+
+@api_router.get("/conversations/{conv_id}")
+async def get_conversation(conv_id: str, user: dict = Depends(get_current_user)):
+    conv = await db.conversations.find_one({"id": conv_id, "members": user["id"]}, {"_id": 0})
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return await _serialize_conversation(conv, user["id"])
+
+
+@api_router.patch("/conversations/{conv_id}/disappearing")
+async def set_disappearing(
+    conv_id: str,
+    body: UpdateDisappearingIn,
+    user: dict = Depends(get_current_user),
+):
+    conv = await db.conversations.find_one({"id": conv_id, "members": user["id"]})
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    seconds = int(body.disappearing_seconds or 0)
+    await db.conversations.update_one(
+        {"id": conv_id}, {"$set": {"disappearing_seconds": seconds}}
+    )
+    updated = await db.conversations.find_one({"id": conv_id}, {"_id": 0})
+    await broadcast_conversation_update(updated)
+    return await _serialize_conversation(updated, user["id"])
+
+
+# ------------- Messages -------------
+
+@api_router.get("/conversations/{conv_id}/messages")
+async def list_messages(
+    conv_id: str,
+    limit: int = 100,
+    user: dict = Depends(get_current_user),
+):
+    conv = await db.conversations.find_one({"id": conv_id, "members": user["id"]})
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    rows = await db.messages.find(
+        {"conversation_id": conv_id}, {"_id": 0}
+    ).sort("created_at", 1).to_list(max(1, min(500, limit)))
+    return rows
+
+
+@api_router.post("/conversations/{conv_id}/messages")
+async def send_message(
+    conv_id: str,
+    body: SendMessageIn,
+    user: dict = Depends(get_current_user),
+):
+    conv = await db.conversations.find_one({"id": conv_id, "members": user["id"]})
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    # Validate encrypted_keys covers all members
+    member_ids: List[str] = conv["members"]
+    missing = [m for m in member_ids if m not in body.encrypted_keys]
+    if missing:
         raise HTTPException(
             status_code=400,
-            detail="Decrypted payload is not UTF-8 text (may be a file).",
+            detail=f"encrypted_keys missing for members: {missing}",
         )
-    return TextDecryptOut(plaintext=decoded, algorithm=alg_name)
+    msg_id = str(uuid.uuid4())
+    created_at = now_iso()
+    disappearing = body.disappearing_seconds or conv.get("disappearing_seconds", 0) or 0
+    expires_at = None
+    if disappearing > 0:
+        expires_at = now_utc() + timedelta(seconds=disappearing)
+    doc = {
+        "id": msg_id,
+        "conversation_id": conv_id,
+        "sender_id": user["id"],
+        "kind": body.kind,
+        "ciphertext": body.ciphertext,
+        "iv": body.iv,
+        "encrypted_keys": body.encrypted_keys,
+        "attachment_id": body.attachment_id,
+        "attachment_name": body.attachment_name,
+        "attachment_size": body.attachment_size,
+        "duration_ms": body.duration_ms,
+        "created_at": created_at,
+        "read_by": [user["id"]],
+        "disappearing_seconds": disappearing,
+    }
+    if expires_at is not None:
+        doc["expires_at"] = expires_at  # MongoDB TTL will purge
+    await db.messages.insert_one(doc)
+    doc.pop("_id", None)
+    await db.conversations.update_one(
+        {"id": conv_id}, {"$set": {"last_message_at": created_at}}
+    )
+    # Return a serializable copy (no raw datetime)
+    out = {**doc}
+    if "expires_at" in out and isinstance(out["expires_at"], datetime):
+        out["expires_at"] = out["expires_at"].isoformat()
+    await broadcast_message(conv, out)
+    return out
 
 
-@api_router.post("/encrypt/file")
-async def encrypt_file(
+@api_router.post("/conversations/{conv_id}/read")
+async def mark_read(conv_id: str, user: dict = Depends(get_current_user)):
+    conv = await db.conversations.find_one({"id": conv_id, "members": user["id"]})
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    await db.messages.update_many(
+        {"conversation_id": conv_id, "read_by": {"$nin": [user["id"]]}},
+        {"$addToSet": {"read_by": user["id"]}},
+    )
+    await broadcast_read_receipt(conv, user["id"])
+    return {"ok": True}
+
+
+# ------------- Attachments -------------
+
+@api_router.post("/uploads")
+async def upload_file(
     file: UploadFile = File(...),
-    password: str = Form(...),
-    algorithm: str = Form("aes-256-gcm"),
+    user: dict = Depends(get_current_user),
 ):
     data = await file.read()
     if not data:
         raise HTTPException(status_code=400, detail="Empty file")
-    blob = _encrypt_bytes(data, password, algorithm)
-    filename = f"{file.filename or 'payload'}.xenon"
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail=f"Max {MAX_UPLOAD_BYTES // (1024*1024)}MB")
+    att_id = str(uuid.uuid4())
+    await db.attachments.insert_one({
+        "id": att_id,
+        "owner_id": user["id"],
+        "mime": file.content_type or "application/octet-stream",
+        "filename": file.filename or "upload.bin",
+        "size": len(data),
+        "data_b64": base64.b64encode(data).decode("ascii"),
+        "created_at": now_iso(),
+    })
+    return {
+        "id": att_id,
+        "mime": file.content_type,
+        "filename": file.filename,
+        "size": len(data),
+    }
+
+
+@api_router.get("/uploads/{att_id}")
+async def get_upload(att_id: str, user: dict = Depends(get_current_user)):
+    att = await db.attachments.find_one({"id": att_id}, {"_id": 0})
+    if not att:
+        raise HTTPException(status_code=404, detail="Not found")
+    # Access check: must be in a conversation that references this attachment OR be owner
+    if att["owner_id"] != user["id"]:
+        # Check if user is in any conversation that references this attachment
+        conv_ids = [
+            m["conversation_id"]
+            async for m in db.messages.find({"attachment_id": att_id}, {"conversation_id": 1})
+        ]
+        if conv_ids:
+            has_access = await db.conversations.find_one({"id": {"$in": conv_ids}, "members": user["id"]})
+            if not has_access:
+                raise HTTPException(status_code=403, detail="Forbidden")
+        else:
+            raise HTTPException(status_code=403, detail="Forbidden")
+    raw = base64.b64decode(att["data_b64"])
     return Response(
-        content=blob,
-        media_type="application/octet-stream",
+        content=raw,
+        media_type=att["mime"],
         headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
-            "X-Xenon-Algorithm": algorithm,
-            "X-Xenon-Bytes-In": str(len(data)),
-            "X-Xenon-Bytes-Out": str(len(blob)),
+            "Content-Disposition": f'inline; filename="{att["filename"]}"',
+            "Cache-Control": "private, max-age=3600",
         },
     )
 
 
-@api_router.post("/decrypt/file")
-async def decrypt_file(file: UploadFile = File(...), password: str = Form(...)):
-    data = await file.read()
-    if not data:
-        raise HTTPException(status_code=400, detail="Empty file")
-    plaintext = _decrypt_bytes(data, password)
-    original_name = (file.filename or "payload.xenon").removesuffix(".xenon")
-    if original_name == file.filename:
-        original_name = f"decrypted_{original_name}"
-    return Response(
-        content=plaintext,
-        media_type="application/octet-stream",
-        headers={
-            "Content-Disposition": f'attachment; filename="{original_name}"',
-            "X-Xenon-Bytes-Out": str(len(plaintext)),
-        },
-    )
+# ------------- WebSocket manager -------------
+
+class WSManager:
+    def __init__(self):
+        self.connections: Dict[str, Set[WebSocket]] = {}
+        self.lock = asyncio.Lock()
+
+    async def connect(self, user_id: str, ws: WebSocket):
+        async with self.lock:
+            self.connections.setdefault(user_id, set()).add(ws)
+
+    async def disconnect(self, user_id: str, ws: WebSocket):
+        async with self.lock:
+            if user_id in self.connections:
+                self.connections[user_id].discard(ws)
+                if not self.connections[user_id]:
+                    self.connections.pop(user_id, None)
+
+    def online_ids(self) -> Set[str]:
+        return set(self.connections.keys())
+
+    async def send_to_users(self, user_ids: List[str], event: dict):
+        payload = json.dumps(event, default=str)
+        dead: List = []
+        for uid in user_ids:
+            for ws in list(self.connections.get(uid, [])):
+                try:
+                    await ws.send_text(payload)
+                except Exception:
+                    dead.append((uid, ws))
+        for uid, ws in dead:
+            await self.disconnect(uid, ws)
 
 
-@api_router.post("/keys/generate", response_model=RSAKeyOut)
-async def generate_rsa_keys():
-    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    public_key = private_key.public_key()
-    priv_pem = private_key.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    ).decode("ascii")
-    pub_pem = public_key.public_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    ).decode("ascii")
-    pub_der = public_key.public_bytes(
-        encoding=serialization.Encoding.DER,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    )
-    digest = hashes.Hash(hashes.SHA256())
-    digest.update(pub_der)
-    fp_bytes = digest.finalize()
-    fingerprint = ":".join(f"{b:02X}" for b in fp_bytes[:16])
-    return RSAKeyOut(
-        public_key_pem=pub_pem,
-        private_key_pem=priv_pem,
-        fingerprint=fingerprint,
-        key_size=2048,
-    )
+manager = WSManager()
 
 
-@api_router.post("/encrypt/rsa", response_model=RSAEncryptOut)
-async def encrypt_rsa(body: RSAEncryptIn):
+async def broadcast_message(conv: dict, msg: dict):
+    await manager.send_to_users(conv["members"], {"type": "message.new", "conversation_id": conv["id"], "message": msg})
+
+
+async def broadcast_conversation_update(conv: dict):
+    await manager.send_to_users(conv["members"], {"type": "conversation.update", "conversation_id": conv["id"]})
+
+
+async def broadcast_read_receipt(conv: dict, reader_id: str):
+    await manager.send_to_users(conv["members"], {
+        "type": "message.read",
+        "conversation_id": conv["id"],
+        "reader_id": reader_id,
+    })
+
+
+async def broadcast_typing(conv: dict, user_id: str, active: bool):
+    await manager.send_to_users(conv["members"], {
+        "type": "typing",
+        "conversation_id": conv["id"],
+        "user_id": user_id,
+        "active": active,
+    })
+
+
+async def broadcast_presence(user_id: str, presence_status: str):
+    # Find all conversations this user is in, notify their peers
+    conv_members: Set[str] = set()
+    async for c in db.conversations.find({"members": user_id}, {"members": 1}):
+        for m in c.get("members", []):
+            if m != user_id:
+                conv_members.add(m)
+    if conv_members:
+        await manager.send_to_users(list(conv_members), {
+            "type": "presence",
+            "user_id": user_id,
+            "status": presence_status,
+            "last_seen": now_iso(),
+        })
+
+
+@app.websocket("/api/ws")
+async def ws_endpoint(ws: WebSocket, token: str):
+    user = await get_ws_user(token)
+    if not user:
+        await ws.close(code=4401)
+        return
+    await ws.accept()
+    await manager.connect(user["id"], ws)
+    await db.users.update_one({"id": user["id"]}, {"$set": {"last_seen": now_iso()}})
+    await broadcast_presence(user["id"], "online")
     try:
-        public_key = serialization.load_pem_public_key(body.public_key_pem.encode("utf-8"))
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid PEM public key")
-    data = body.plaintext.encode("utf-8")
-    if len(data) > 190:
-        raise HTTPException(
-            status_code=400,
-            detail="RSA-OAEP-SHA256 with 2048-bit key supports max 190 bytes. Use AES for larger payloads.",
-        )
-    try:
-        ct = public_key.encrypt(
-            data,
-            asym_padding.OAEP(
-                mgf=asym_padding.MGF1(algorithm=hashes.SHA256()),
-                algorithm=hashes.SHA256(),
-                label=None,
-            ),
-        )
+        # Send initial online list
+        await ws.send_text(json.dumps({
+            "type": "presence.snapshot",
+            "online": list(manager.online_ids()),
+        }))
+        while True:
+            raw = await ws.receive_text()
+            try:
+                evt = json.loads(raw)
+            except Exception:
+                continue
+            etype = evt.get("type")
+            if etype == "typing":
+                conv_id = evt.get("conversation_id")
+                active = bool(evt.get("active"))
+                conv = await db.conversations.find_one({"id": conv_id, "members": user["id"]})
+                if conv:
+                    await broadcast_typing(conv, user["id"], active)
+            elif etype == "ping":
+                await ws.send_text(json.dumps({"type": "pong"}))
+    except WebSocketDisconnect:
+        pass
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"RSA encryption failed: {e}")
-    return RSAEncryptOut(ciphertext=base64.b64encode(ct).decode("ascii"))
+        logger.warning(f"WS error: {e}")
+    finally:
+        await manager.disconnect(user["id"], ws)
+        await db.users.update_one({"id": user["id"]}, {"$set": {"last_seen": now_iso()}})
+        await broadcast_presence(user["id"], "offline")
 
 
-@api_router.post("/decrypt/rsa", response_model=RSADecryptOut)
-async def decrypt_rsa(body: RSADecryptIn):
-    try:
-        password_bytes = body.passphrase.encode("utf-8") if body.passphrase else None
-        private_key = serialization.load_pem_private_key(
-            body.private_key_pem.encode("utf-8"),
-            password=password_bytes,
-        )
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid PEM private key or wrong passphrase")
-    try:
-        ct = base64.b64decode(body.ciphertext.strip())
-    except Exception:
-        raise HTTPException(status_code=400, detail="Ciphertext is not valid base64")
-    try:
-        pt = private_key.decrypt(
-            ct,
-            asym_padding.OAEP(
-                mgf=asym_padding.MGF1(algorithm=hashes.SHA256()),
-                algorithm=hashes.SHA256(),
-                label=None,
-            ),
-        )
-    except Exception:
-        raise HTTPException(status_code=400, detail="RSA decryption failed — wrong key or corrupted payload.")
-    try:
-        return RSADecryptOut(plaintext=pt.decode("utf-8"))
-    except UnicodeDecodeError:
-        raise HTTPException(status_code=400, detail="Decrypted payload is not UTF-8 text.")
+# ------------- Health -------------
 
+@api_router.get("/")
+async def root():
+    return {"app": "xenon-messenger", "status": "online", "version": "1.0.0"}
+
+
+@api_router.get("/health")
+async def health():
+    return {"ok": True, "online_users": len(manager.online_ids())}
+
+
+# ------------- Wire up -------------
 
 app.include_router(api_router)
 
@@ -332,10 +742,6 @@ app.add_middleware(
     allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=[
-        "Content-Disposition",
-        "X-Xenon-Algorithm",
-        "X-Xenon-Bytes-In",
-        "X-Xenon-Bytes-Out",
-    ],
+    expose_headers=["Content-Disposition"],
 )
+

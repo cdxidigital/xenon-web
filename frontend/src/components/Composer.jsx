@@ -1,0 +1,284 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Paperclip, Send, Mic, Square, Image as ImageIcon, File as FileIcon, Smile, X } from "lucide-react";
+import { toast } from "@/components/Toaster";
+
+const EMOJIS = ["😀","😂","😍","😎","😢","😡","🔥","👍","👎","🙏","💯","🎉","❤️","✨","🚀","🌚","👀","😴","🤝","🫡"];
+
+export default function Composer({ onSendText, onSendAttachment, onTyping, disabled }) {
+  const [text, setText] = useState("");
+  const [showEmoji, setShowEmoji] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const imgInputRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const typingTimerRef = useRef(null);
+  const isTypingRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (isTypingRef.current) onTyping?.(false);
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const signalTyping = () => {
+    if (!isTypingRef.current) {
+      isTypingRef.current = true;
+      onTyping?.(true);
+    }
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = setTimeout(() => {
+      isTypingRef.current = false;
+      onTyping?.(false);
+    }, 1500);
+  };
+
+  const send = async () => {
+    const txt = text.trim();
+    if (!txt) return;
+    setText("");
+    setShowEmoji(false);
+    if (isTypingRef.current) {
+      isTypingRef.current = false;
+      onTyping?.(false);
+    }
+    await onSendText(txt);
+  };
+
+  const onKeyDown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      send();
+    }
+  };
+
+  const pickImage = (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    if (f.size > 10 * 1024 * 1024) return toast("Max 10 MB", "error");
+    onSendAttachment(f, "image");
+  };
+
+  const pickFile = (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    if (f.size > 10 * 1024 * 1024) return toast("Max 10 MB", "error");
+    onSendAttachment(f, "file");
+  };
+
+  return (
+    <div className="relative border-t border-white/5 bg-[#09090B] p-3" data-testid="composer">
+      {showEmoji && (
+        <div
+          className="absolute bottom-[64px] left-3 z-20 bg-[#18181B] border border-white/10 rounded-xl p-3 grid grid-cols-10 gap-1.5 shadow-xl max-w-[340px]"
+          data-testid="emoji-picker"
+        >
+          {EMOJIS.map((e) => (
+            <button
+              key={e}
+              className="w-7 h-7 rounded hover:bg-white/10 text-xl leading-none"
+              onClick={() => {
+                setText((t) => t + e);
+                setShowEmoji(false);
+              }}
+            >
+              {e}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {menuOpen && (
+        <div
+          className="absolute bottom-[64px] right-3 z-20 bg-[#18181B] border border-white/10 rounded-xl p-2 w-48 shadow-xl"
+          data-testid="attach-menu"
+        >
+          <button
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-white/5 text-sm text-left"
+            onClick={() => {
+              setMenuOpen(false);
+              imgInputRef.current?.click();
+            }}
+            data-testid="attach-image"
+          >
+            <ImageIcon className="w-4 h-4 text-[#60A5FA]" />
+            Image
+          </button>
+          <button
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-white/5 text-sm text-left"
+            onClick={() => {
+              setMenuOpen(false);
+              fileInputRef.current?.click();
+            }}
+            data-testid="attach-file"
+          >
+            <FileIcon className="w-4 h-4 text-[#34D399]" />
+            File
+          </button>
+        </div>
+      )}
+
+      <div className="flex items-end gap-2 bg-[#18181B] border border-white/10 rounded-2xl p-2" data-testid="composer-input-wrap">
+        <button
+          className="x-btn-icon !w-9 !h-9"
+          onClick={() => {
+            setMenuOpen((v) => !v);
+            setShowEmoji(false);
+          }}
+          disabled={disabled}
+          data-testid="attach-btn"
+          aria-label="attach"
+        >
+          <Paperclip className="w-[18px] h-[18px]" />
+        </button>
+        <button
+          className="x-btn-icon !w-9 !h-9"
+          onClick={() => {
+            setShowEmoji((v) => !v);
+            setMenuOpen(false);
+          }}
+          disabled={disabled}
+          data-testid="emoji-btn"
+          aria-label="emoji"
+        >
+          <Smile className="w-[18px] h-[18px]" />
+        </button>
+        <textarea
+          className="flex-1 bg-transparent outline-none resize-none text-sm py-1.5 px-1 max-h-[120px] min-h-[24px] text-white placeholder:text-zinc-500"
+          placeholder={disabled ? "Loading keys…" : "Type a message"}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            signalTyping();
+          }}
+          onKeyDown={onKeyDown}
+          rows={1}
+          disabled={disabled}
+          data-testid="composer-input"
+        />
+
+        {text.trim() ? (
+          <button
+            className="x-btn x-btn-primary !px-4 !py-2"
+            onClick={send}
+            disabled={disabled}
+            data-testid="send-btn"
+            aria-label="send"
+          >
+            <Send className="w-4 h-4" />
+          </button>
+        ) : (
+          <VoiceRecordButton onSend={(blob, durMs) => onSendAttachment(blob, "voice", { duration_ms: durMs })} disabled={disabled} />
+        )}
+      </div>
+
+      <input ref={imgInputRef} type="file" accept="image/*" hidden onChange={pickImage} data-testid="img-input" />
+      <input ref={fileInputRef} type="file" hidden onChange={pickFile} data-testid="file-input" />
+    </div>
+  );
+}
+
+function VoiceRecordButton({ onSend, disabled }) {
+  const [recording, setRecording] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const mediaRef = useRef(null);
+  const chunksRef = useRef([]);
+  const startedAtRef = useRef(0);
+  const timerRef = useRef(null);
+  const streamRef = useRef(null);
+  const cancelRef = useRef(false);
+
+  const stop = (send) => {
+    cancelRef.current = !send;
+    const m = mediaRef.current;
+    if (m && m.state !== "inactive") m.stop();
+    if (timerRef.current) clearInterval(timerRef.current);
+    if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
+  };
+
+  const start = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast("Microphone not supported", "error");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : "audio/webm";
+      const rec = new MediaRecorder(stream, { mimeType: mime });
+      mediaRef.current = rec;
+      chunksRef.current = [];
+      cancelRef.current = false;
+      rec.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      rec.onstop = () => {
+        setRecording(false);
+        const dur = Date.now() - startedAtRef.current;
+        if (cancelRef.current) {
+          chunksRef.current = [];
+          return;
+        }
+        const blob = new Blob(chunksRef.current, { type: mime });
+        const file = new File([blob], `voice_${Date.now()}.webm`, { type: mime });
+        onSend(file, dur);
+      };
+      rec.start();
+      startedAtRef.current = Date.now();
+      setRecording(true);
+      setElapsed(0);
+      timerRef.current = setInterval(() => {
+        const s = Math.floor((Date.now() - startedAtRef.current) / 1000);
+        setElapsed(s);
+        if (s >= 120) stop(true);
+      }, 250);
+    } catch (e) {
+      toast("Microphone access denied", "error");
+    }
+  };
+
+  if (!recording) {
+    return (
+      <button
+        className="x-btn-icon !w-10 !h-10"
+        onClick={start}
+        disabled={disabled}
+        data-testid="voice-btn"
+        aria-label="record voice"
+      >
+        <Mic className="w-5 h-5" />
+      </button>
+    );
+  }
+
+  const mm = Math.floor(elapsed / 60);
+  const ss = String(elapsed % 60).padStart(2, "0");
+  return (
+    <div className="flex items-center gap-2" data-testid="recording-bar">
+      <button
+        className="x-btn-icon !w-9 !h-9 text-[#F87171]"
+        onClick={() => stop(false)}
+        data-testid="cancel-voice-btn"
+        aria-label="cancel"
+      >
+        <X className="w-5 h-5" />
+      </button>
+      <div className="font-mono text-xs text-[#F87171] flex items-center gap-2">
+        <span className="inline-block w-2 h-2 rounded-full bg-[#F87171] x-recording" />
+        {mm}:{ss}
+      </div>
+      <button
+        className="x-btn x-btn-primary !px-3 !py-2"
+        onClick={() => stop(true)}
+        data-testid="send-voice-btn"
+        aria-label="send voice"
+      >
+        <Send className="w-4 h-4" />
+      </button>
+    </div>
+  );
+}
