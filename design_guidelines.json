@@ -1,135 +1,109 @@
 {
-  "theme": "DARK",
-  "archetype": "Archetype 4 (Swiss & High-Contrast)",
-  "colors": {
-    "background": {
-      "primary": "#0A0A0A",
-      "secondary": "#111111",
-      "tertiary": "#1A1A1A"
-    },
-    "text": {
-      "primary": "#FFFFFF",
-      "secondary": "#A1A1AA",
-      "muted": "#71717A"
-    },
-    "accent": {
-      "primary": "#E5FF00",
-      "secondary": "#FF3B30",
-      "info": "#007AFF"
-    },
-    "border": {
-      "default": "#27272A",
-      "hover": "#52525B",
-      "active": "#E5FF00"
-    }
+  "project_identity": {
+    "name": "Aegis Messenger",
+    "theme": "DARK",
+    "archetype": "Archetype 5 (Jewel & Luxury) mixed with Archetype 4 (High-Contrast)",
+    "vibe": "Exclusive, Private, Prestigious, Secure",
+    "description": "A premium, end-to-end encrypted messenger focusing on a BBM-style PIN authentication. The design replaces brutalist tech interfaces with a luxury 'VIP club' feel. The PIN is a prestigious identity, not just a string."
+  },
+  "color_palette": {
+    "background_primary": "#09090B",
+    "background_secondary": "#18181B",
+    "background_tertiary": "#27272A",
+    "text_primary": "#FAFAFA",
+    "text_secondary": "#A1A1AA",
+    "text_muted": "#52525B",
+    "accent_primary": "#F5A524",
+    "accent_primary_hover": "#D97706",
+    "accent_secondary": "#3F3F46",
+    "border_default": "rgba(255, 255, 255, 0.08)",
+    "border_focus": "rgba(245, 165, 36, 0.5)",
+    "chat_bubble_me": "#F5A524",
+    "chat_bubble_me_text": "#09090B",
+    "chat_bubble_them": "#18181B",
+    "chat_bubble_them_text": "#FAFAFA",
+    "chat_bubble_them_border": "rgba(255, 255, 255, 0.08)"
   },
   "typography": {
-    "fonts": {
-      "heading": "'Azeret Mono', monospace",
-      "body": "'IBM Plex Sans', sans-serif"
+    "headings": {
+      "family": "Outfit, sans-serif",
+      "weights": ["400", "500", "700"],
+      "usage_rules": "Use for all major titles, empty state headlines, and brand moments. tracking-tight."
     },
-    "sizes": {
-      "h1": "text-4xl sm:text-5xl tracking-tighter uppercase font-black",
-      "h2": "text-2xl sm:text-3xl tracking-tight uppercase font-bold",
-      "h3": "text-xl sm:text-2xl tracking-tight uppercase",
-      "body": "text-base leading-relaxed",
-      "label": "text-xs tracking-[0.2em] uppercase font-bold"
+    "body": {
+      "family": "Outfit, sans-serif",
+      "weights": ["300", "400", "500"],
+      "usage_rules": "Use for chat messages, subtext, menus."
+    },
+    "mono_accent": {
+      "family": "Azeret Mono, monospace",
+      "weights": ["400", "700"],
+      "usage_rules": "CRITICAL: Used EXCLUSIVELY for the 8-character PIN, timestamps, and encryption metadata to contrast luxury with deep tech. tracking-[0.2em] for PINs."
     }
   },
-  "layout_and_spacing": {
-    "grid_strategy": "MODE B: THE CONTROL ROOM GRID",
-    "container": "w-full max-w-screen-2xl mx-auto px-4 sm:px-8",
-    "surface_strategy": "GRID BORDERS (The Technical Look). Exposed skeleton, border-collapse styles. 0px border-radius everywhere.",
-    "spacing": "Dense internally (p-4, p-6) but generous between major sections (py-24)"
+  "layout_strategy": {
+    "grid_system": "3-Column 'Control Room' grid on Desktop. 1. Slim Nav (col-span-1), 2. Conversations (col-span-3), 3. Active Chat (col-span-8). Mobile: Collapsible/Stacked.",
+    "spacing": "Generous spacing. Chat bubbles p-4. Message gaps gap-2. Sections p-6 or p-8.",
+    "surfaces": {
+      "sidebar": "Flat solid background (#09090B), right border 1px border-white/5.",
+      "chat_pane": "Subtle noise texture overlay. Flat background.",
+      "modals": "Crystal Glassmorphism: backdrop-blur-2xl bg-zinc-950/80 border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.5)].",
+      "inputs": "Flat, background-tertiary, border-transparent, focus:ring-1 focus:ring-accent-primary."
+    },
+    "border_radius": "Subtle roundness. Panels: rounded-2xl. Chat bubbles: rounded-2xl (no tail). Buttons: rounded-xl."
   },
-  "components": {
-    "buttons": {
-      "primary": "bg-[#E5FF00] text-black font-bold uppercase tracking-widest rounded-none border border-[#E5FF00] hover:bg-black hover:text-[#E5FF00] transition-colors",
-      "secondary": "bg-transparent text-white border border-[#27272A] rounded-none hover:border-white transition-colors uppercase tracking-widest"
+  "component_guidelines": {
+    "authentication_screen": {
+      "style": "Monolith Dark UI. Centralized bento card. Huge mono typography for generated PIN.",
+      "button": "Generous padding, high contrast amber background, black text. hover:scale-[1.02] transition-transform."
     },
-    "inputs": {
-      "default": "bg-[#111111] border border-[#27272A] text-white rounded-none focus:border-[#E5FF00] focus:ring-1 focus:ring-[#E5FF00] transition-colors p-3 font-mono"
+    "conversation_list": {
+      "item": "hover:bg-zinc-800/50 transition-colors rounded-xl p-3 flex items-center gap-4.",
+      "avatar": "rounded-full w-12 h-12 bg-zinc-800 border border-white/10",
+      "unread_badge": "bg-accent-primary text-black font-bold text-xs w-5 h-5 rounded-full flex items-center justify-center."
     },
-    "cards": {
-      "default": "bg-[#0A0A0A] border border-[#27272A] rounded-none p-6",
-      "interactive": "hover:-translate-y-1 hover:border-[#E5FF00] transition-all"
-    },
-    "tabs": {
-      "list": "bg-transparent border-b border-[#27272A] rounded-none h-auto p-0 flex gap-4",
-      "trigger": "data-[state=active]:border-b-2 data-[state=active]:border-[#E5FF00] data-[state=active]:text-[#E5FF00] rounded-none px-4 py-3 uppercase tracking-widest font-bold font-mono text-sm bg-transparent transition-colors"
+    "active_chat": {
+      "bubbles": "No generic WhatsApp tails. Rectangular with rounded-2xl corners. 'Me' is solid Amber. 'Them' is dark gray with subtle border.",
+      "voice_note": "A custom card inside the bubble. Play button + SVG waveform visualization. Mono font for duration.",
+      "disappearing_timer": "Small glowing amber dot with a mono countdown (e.g., '10s') below the message.",
+      "composer": "Floating bento pill at the bottom. rounded-2xl bg-zinc-900 border border-white/10 p-2 flex items-center gap-2."
     }
   },
-  "icons": {
-    "library": "@phosphor-icons/react",
-    "style": "duotone or regular, technical and precise"
+  "motion_and_interactions": {
+    "hover_states": "All interactive elements must explicitly change state. bg-opacity increases, border brightens.",
+    "page_transitions": "Framer Motion: fade in, subtle slide-up (y: 10 -> 0) for new messages.",
+    "micro_interactions": "Hold-to-record voice note scales up slightly. Sent messages stagger in."
   },
-  "images": [
-    {
-      "url": "https://static.prod-images.emergentagent.com/jobs/1a387170-fd58-4f88-8e38-a55f8efe1b4d/images/9656b499083f33ec8c770d8c30ad5467768ec84787721cef4661a3392ce9680b.png",
-      "category": "hero_background",
-      "description": "Brutalist concrete and metal texture. Use as a low-opacity background (bg-black/90 overlay) in the header or hero banner to add texture."
-    },
-    {
-      "url": "https://static.prod-images.emergentagent.com/jobs/1a387170-fd58-4f88-8e38-a55f8efe1b4d/images/24ba16618f9ae986225c1945705a89c06055391db042f839c62795709e31f2fd.png",
-      "category": "about_section_art",
-      "description": "Abstract cryptography concept art. Place in the 'About' section grid alongside the encryption guarantee text. Wrap in a border-white/20 container."
-    },
-    {
-      "url": "https://images.unsplash.com/photo-1763950866531-82630c26a66b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTB8MHwxfHNlYXJjaHwxfHxwYWRsb2NrJTIwcmF3JTIwbWV0YWx8ZW58MHx8fHwxNzc2NTg1NTk2fDA&ixlib=rb-4.1.0&q=85",
-      "category": "file_dropzone_background",
-      "description": "Pile of metal shavings. Use as a very subtle background image for the File Dropzone (opacity-5, blend-mode-luminosity) to give it a raw feel."
-    }
-  ],
-  "pages": {
-    "home": {
-      "sections": [
-        {
-          "name": "Header",
-          "layout": "Sticky, top-0, z-50. Solid background (#0A0A0A) with a sharp 1px bottom border (#27272A).",
-          "content": "Logo (XENON_ENCRYPT in Azeret Mono), App Version, Global Algorithm Selector Dropdown, Secure Status Indicator (blinking green dot)."
-        },
-        {
-          "name": "Main Workspace (Control Room)",
-          "layout": "Grid cols-1 lg:grid-cols-12 gap-0 border border-[#27272A] mt-8. Everything inside uses border-collapse to expose the grid.",
-          "components": [
-            {
-              "name": "Left Sidebar (Config)",
-              "span": "lg:col-span-3 border-r border-[#27272A] p-6",
-              "content": "Algorithm details, Password Input, Password Strength Meter (segmented progress bar using #E5FF00 and #FF3B30)."
-            },
-            {
-              "name": "Center Stage (Action Area)",
-              "span": "lg:col-span-6 border-r border-[#27272A] p-0",
-              "content": "Shadcn Tabs (Text / File / Keys). Text: Two large textareas (Input/Output) with absolute positioned 'Copy' buttons. File: Massive dropzone using the 'file_dropzone_background' at low opacity. Keys: RSA generation button and dual output cards."
-            },
-            {
-              "name": "Right Sidebar (History)",
-              "span": "lg:col-span-3 p-6",
-              "content": "Recent operations list. Dense text, small monospace font, color-coded operation types (Encrypt=Yellow, Decrypt=White)."
-            }
-          ]
-        },
-        {
-          "name": "About / Guarantees",
-          "layout": "Grid cols-1 lg:grid-cols-2 gap-12 py-24",
-          "content": "Left: 'about_section_art' image with sharp borders. Right: Giant typography explaining AES-256-GCM and zero-knowledge architecture. Use 1px borders and grid alignments."
-        }
-      ]
+  "icons_and_assets": {
+    "icon_library": "lucide-react (Premium, simple outlines)",
+    "image_urls": {
+      "empty_state_illustration": {
+        "url": "https://images.unsplash.com/photo-1590125698161-59d88943e553?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1ODF8MHwxfHNlYXJjaHwxfHxibGFuayUyMGRhcmslMjBhZXN0aGV0aWMlMjBlbXB0eSUyMHN0YXRlfGVufDB8fHx8MTc3Njk4NzA3MHww&ixlib=rb-4.1.0&q=85",
+        "description": "Black and white tunnel with light, used for 'No conversations yet' empty state backdrop.",
+        "usage": "Use as a low-opacity background image (bg-center bg-cover opacity-20) in the empty state pane."
+      },
+      "abstract_amber_texture": {
+        "url": "https://images.pexels.com/photos/13807430/pexels-photo-13807430.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Dynamic abstract digital art with flowing geometric shapes in warm amber tones.",
+        "usage": "Use as an overlay or background for the PIN Generation / Login screen to give it a premium vibe."
+      },
+      "default_avatar_1": {
+        "url": "https://images.unsplash.com/photo-1758598497219-45e77afc5b53?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MTN8MHwxfHNlYXJjaHwxfHxwb3J0cmFpdCUyMGZhY2UlMjBuZXV0cmFsJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3NzY5ODcwNzB8MA&ixlib=rb-4.1.0&q=85",
+        "description": "User avatar placeholder",
+        "usage": "Use for dummy contact avatars in the UI."
+      }
     }
   },
-  "animations": {
-    "interactions": "Harsh, instant transitions for borders and backgrounds. No soft fading. 100ms ease-out.",
-    "loaders": "ASCII spinners or fast dashed border tracing (The Tracing Beam effect) for encryption in progress."
-  },
-  "testing": {
-    "attributes": "All inputs, buttons, and tabs must include `data-testid` attributes (e.g., `data-testid=\"algo-select\"`, `data-testid=\"encrypt-btn\"`)."
+  "testing_attributes": {
+    "rule": "All interactive elements must include a data-testid attribute (e.g., data-testid='send-message-button')"
   },
   "instructions_to_main_agent": [
-    "Use pure Tailwind CSS to construct the 'border-collapse' grid layouts. Do not rely heavily on pre-styled layout components that hide the structure.",
-    "For Shadcn components, modify their styles to have 0px border-radius (`rounded-none`). Replace default focus rings with sharp `#E5FF00` borders.",
-    "Do not use generic sans-serif fonts for headings. strictly use Azeret Mono for any large text or labels, and IBM Plex Sans for long form text.",
-    "Use the provided image URLs exclusively. The 'file_dropzone_background' should be extremely subtle so text remains readable.",
-    "Ensure the Password Strength Meter is a segmented bar (e.g., 4 blocks) rather than a smooth gradient.",
-    "Never use pure #000000; use #0A0A0A for the main background to avoid true-black smearing on OLED displays."
+    "Discard the old 'xenon-encrypt' Brutalist CSS logic. We are building a high-end luxury dark-mode messenger UI.",
+    "Implement the UI primarily using Tailwind CSS and raw HTML tags for layout to ensure a custom, bento-grid feel. Use Shadcn components for complex logic (Dialogs, Dropdowns) but style them heavily to match the dark jewel theme.",
+    "Ensure 'Outfit' is imported via Google Fonts for headings/UI, and use the existing 'Azeret Mono' for PIN codes.",
+    "The PIN Authentication is the primary login. Do not build email/password inputs. Build a 'Generate PIN' or 'Enter PIN' flow.",
+    "The Active Chat pane should support text, simulated voice notes (a rounded pill with a play button and waveform), and image attachments.",
+    "Ensure the application layout handles mobile viewports correctly (hidden sidebars, back buttons).",
+    "Do NOT use standard messenger color palettes (No green/blue). Strictly stick to the Obsidian/Amber palette defined above."
   ]
 }
