@@ -80,10 +80,7 @@ memory/test_credentials.md
 
 # Mobile development
 android-sdk/-e 
-# Environment and credential files
-.env
-.env.*
-*.env
+# Environment and credential files (NOTE: .env files must be tracked for deployment)
 credentials.json
 *.pem
 *.key
