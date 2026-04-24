@@ -1,6 +1,6 @@
-# Xenon Mobile — Expo App
+# Xenon Mobile — Expo Scaffold (reference code, not deployed)
 
-React Native / Expo app for the Xenon Messenger. Shares the same backend as the web app.
+> ⚠️ This directory (`/app/xenon_mobile_scaffold/`) contains a React Native / Expo scaffold for the Xenon Messenger mobile app. It is **intentionally kept out of the deployable `/app/mobile/` path** so it does not trigger mobile-deployment tooling. Copy it elsewhere and run with `expo start` on your own machine.
 
 ## Status
 
@@ -33,8 +33,9 @@ using the same wire format as `frontend/src/lib/crypto.js`.
 ## Running the app
 
 ```bash
-cd /app/mobile
-yarn install     # only if dependencies changed
+cp -r /app/xenon_mobile_scaffold ~/xenon-mobile
+cd ~/xenon-mobile
+yarn install
 npx expo start
 ```
 
