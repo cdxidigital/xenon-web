@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Xenon",
+    "slug": "xenon-messenger",
+    "scheme": "xenon",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#09090B",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "backgroundColor": "#09090B",
+      "resizeMode": "contain"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "bundleIdentifier": "com.xenon.messenger",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Scan a friend's Xenon QR to start a chat.",
+        "NSMicrophoneUsageDescription": "Record voice notes."
+      }
+    },
+    "android": {
+      "package": "com.xenon.messenger",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#09090B"
+      },
+      "permissions": ["CAMERA", "RECORD_AUDIO"]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Xenon needs the camera to scan PIN QR codes."
+        }
+      ]
+    ],
+    "extra": {
+      "backendUrl": "https://secure-interface-2.preview.emergentagent.com"
+    }
+  }
+}
