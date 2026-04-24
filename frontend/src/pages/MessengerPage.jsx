@@ -177,37 +177,35 @@ export default function MessengerPage() {
 
   return (
     <div className="App h-screen w-screen flex flex-col bg-[#09090B] text-white overflow-hidden" data-testid="messenger-root">
-      <div className="flex-1 flex min-h-0">
-        <Sidebar
-          user={user}
-          conversations={conversations}
-          activeId={activeId}
-          onPick={onPickConversation}
-          presence={presence}
-          onOpenProfile={() => setDialog("profile")}
-          onAddContact={() => setDialog("add-contact")}
-          onNewChat={() => setDialog("new-chat")}
-          onNewGroup={() => setDialog("new-group")}
-          onLogout={logout}
-          showMobileChat={showMobileChat}
-        />
-        <main
-          className={`flex-1 flex flex-col bg-[#09090B] x-noise min-w-0 ${
-            showMobileChat ? "flex" : "hidden md:flex"
-          }`}
-        >
-          <ChatPane
+      <div className="flex-1 flex min-h-0 relative">
+        {!showMobileChat ? (
+          <Sidebar
             user={user}
-            conv={activeConv}
-            privateKey={privateKey}
+            conversations={conversations}
+            activeId={activeId}
+            onPick={onPickConversation}
             presence={presence}
-            typing={typing[activeConv?.id] || {}}
-            subscribe={subscribeToEvents}
-            onSendTyping={sendTypingSignal}
-            onConversationUpdated={refreshConversations}
-            onBack={() => setShowMobileChat(false)}
+            onOpenProfile={() => setDialog("profile")}
+            onAddContact={() => setDialog("add-contact")}
+            onNewChat={() => setDialog("new-chat")}
+            onNewGroup={() => setDialog("new-group")}
+            onLogout={logout}
           />
-        </main>
+        ) : (
+          <main className="flex-1 flex flex-col bg-[#09090B] x-noise min-w-0">
+            <ChatPane
+              user={user}
+              conv={activeConv}
+              privateKey={privateKey}
+              presence={presence}
+              typing={typing[activeConv?.id] || {}}
+              subscribe={subscribeToEvents}
+              onSendTyping={sendTypingSignal}
+              onConversationUpdated={refreshConversations}
+              onBack={() => setShowMobileChat(false)}
+            />
+          </main>
+        )}
       </div>
 
       {dialog === "profile" && (

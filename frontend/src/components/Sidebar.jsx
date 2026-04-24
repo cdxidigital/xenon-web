@@ -60,7 +60,6 @@ export default function Sidebar({
   onNewChat,
   onNewGroup,
   onLogout,
-  showMobileChat,
 }) {
   const [query, setQuery] = useState("");
 
@@ -76,9 +75,7 @@ export default function Sidebar({
 
   return (
     <aside
-      className={`w-full md:w-80 md:min-w-80 border-r border-white/5 bg-[#09090B] flex flex-col ${
-        showMobileChat ? "hidden md:flex" : "flex"
-      }`}
+      className="w-full border-r border-white/5 bg-[#09090B] flex flex-col"
       data-testid="sidebar"
     >
       <div className="px-5 pt-5 pb-3 flex items-center gap-3">

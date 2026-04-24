@@ -69,28 +69,72 @@ function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
-          <Route
-            path="/auth"
-            element={
-              <Guest>
-                <AuthPage />
-              </Guest>
-            }
-          />
-          <Route
-            path="/"
-            element={
-              <Protected>
-                <MessengerPage />
-              </Protected>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <PhoneFrame>
+          <Routes>
+            <Route
+              path="/auth"
+              element={
+                <Guest>
+                  <AuthPage />
+                </Guest>
+              }
+            />
+            <Route
+              path="/"
+              element={
+                <Protected>
+                  <MessengerPage />
+                </Protected>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </PhoneFrame>
         <Toaster />
       </AuthProvider>
     </BrowserRouter>
+  );
+}
+
+function PhoneFrame({ children }) {
+  const [isDesktop, setIsDesktop] = React.useState(
+    typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches
+  );
+  React.useEffect(() => {
+    const m = window.matchMedia("(min-width: 900px)");
+    const h = (e) => setIsDesktop(e.matches);
+    m.addEventListener("change", h);
+    return () => m.removeEventListener("change", h);
+  }, []);
+
+  if (!isDesktop) return <div className="phone-viewport">{children}</div>;
+
+  return (
+    <div className="desktop-stage">
+      <div className="desktop-stage-inner">
+        <div className="desktop-brand">
+          <div className="desktop-brand-tag">XENON / MOBILE</div>
+          <h1 className="desktop-brand-title">
+            Encrypted<br />
+            by design.<br />
+            <span style={{ color: "#F5A524" }}>Yours alone.</span>
+          </h1>
+          <p className="desktop-brand-sub">
+            A BBM-style end-to-end encrypted messenger. Your PIN is your identity, your keys
+            never leave this device, and vanishing messages actually vanish.
+          </p>
+          <div className="desktop-brand-install">
+            <div className="desktop-install-dot" />
+            Tap the share button on your phone and choose
+            <strong> Add to Home Screen</strong> to install.
+          </div>
+        </div>
+        <div className="phone-frame">
+          <div className="phone-notch" />
+          <div className="phone-screen">{children}</div>
+        </div>
+      </div>
+    </div>
   );
 }
 

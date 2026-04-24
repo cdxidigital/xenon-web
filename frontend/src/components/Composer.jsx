@@ -69,7 +69,7 @@ export default function Composer({ onSendText, onSendAttachment, onTyping, disab
   };
 
   return (
-    <div className="relative border-t border-white/5 bg-[#09090B] p-3 pr-40" data-testid="composer">
+    <div className="relative border-t border-white/5 bg-[#09090B] p-3" data-testid="composer">
       {showEmoji && (
         <div
           className="absolute bottom-[64px] left-3 z-20 bg-[#18181B] border border-white/10 rounded-xl p-3 grid grid-cols-10 gap-1.5 shadow-xl max-w-[340px]"

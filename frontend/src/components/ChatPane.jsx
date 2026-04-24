@@ -231,7 +231,7 @@ export default function ChatPane({
         data-testid="chat-header"
       >
         <button
-          className="x-btn-icon md:hidden"
+          className="x-btn-icon"
           onClick={onBack}
           data-testid="chat-back-btn"
           aria-label="back"

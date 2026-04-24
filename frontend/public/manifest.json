@@ -1,0 +1,25 @@
+{
+  "short_name": "Xenon",
+  "name": "Xenon — Encrypted Messenger",
+  "description": "BBM-style end-to-end encrypted messenger.",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": ".",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#F5A524",
+  "background_color": "#09090B"
+}
