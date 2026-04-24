@@ -11,6 +11,8 @@ The repo at `cdxidigital/xenon-encrypt` is empty, so we built the product from s
 |---|---|
 | 2026-01 (iter 1) | Built a Brutalist "Xenon Encrypt" toolkit (AES-GCM / ChaCha20 / RSA-2048). 16/16 backend + 100% frontend tests. |
 | 2026-01 (iter 2) | **Full pivot to "Xenon Messenger"** — BBM-style end-to-end encrypted web+mobile messenger. Previous UI completely replaced. 30/30 backend + 95% frontend tests. |
+| 2026-01 (iter 3) | Deployment readiness hardening — batched N+1 queries, removed Expo scaffold from deployable tree (preserved as `/app/memory/MOBILE_APP_GUIDE.md`), cleaned `.gitignore`. Deployment agent verdict: **PASS**. |
+| 2026-01 (iter 4) | **Mobile-only refactor** — stripped the side-by-side desktop layout, stack navigation only (list → chat), added PWA manifest + icons for "Add to Home Screen", and a branded phone-frame preview for desktop browsers. Deployment agent verdict: **PASS**. |
 
 ## User Choices (verbatim)
 - **Core concept**: End-to-end encrypted chat + disappearing messages (Signal + Confide hybrid)
