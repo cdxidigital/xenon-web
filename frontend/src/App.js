@@ -2,15 +2,22 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import { BrowserRouter, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import "@/App.css";
 import { api, clearSession, getStoredUser, getToken } from "@/lib/api";
+import { safeSet } from "@/lib/storage";
+import { logger } from "@/lib/logger";
+import { DESKTOP_MIN_WIDTH_PX } from "@/lib/constants";
 import AuthPage from "@/pages/AuthPage";
 import MessengerPage from "@/pages/MessengerPage";
-import Toaster, { toast } from "@/components/Toaster";
+import Toaster from "@/components/Toaster";
+import ErrorBoundary from "@/components/ErrorBoundary";
 
 const AuthCtx = createContext(null);
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthCtx);
 
 function AuthProvider({ children }) {
-  const [user, setUser] = useState(null); // null = checking, false = unauth, obj = auth
+  // `null` means we are still checking, `false` means unauthenticated, any
+  // object means a signed-in user.
+  const [user, setUser] = useState(null);
   const navigate = useNavigate();
 
   const refresh = useCallback(async () => {
@@ -21,13 +28,16 @@ function AuthProvider({ children }) {
     try {
       const { data } = await api.get("/auth/me");
       setUser(data);
-    } catch {
+    } catch (err) {
+      logger.info("auth", "session refresh failed, clearing", err?.response?.status);
       clearSession();
       setUser(false);
     }
   }, []);
 
   useEffect(() => {
+    // Hydrate instantly from the stored user so we don't flash the spinner on
+    // every page load, then verify in the background via /auth/me.
     const stored = getStoredUser();
     if (stored && getToken()) setUser(stored);
     refresh();
@@ -51,21 +61,19 @@ function Protected({ children }) {
   const [sp] = useSearchParams();
   if (user === null) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#09090B] text-zinc-500 font-mono text-sm tracking-widest">
+      <div
+        className="h-screen w-screen flex items-center justify-center bg-[#09090B] text-zinc-500 font-mono text-sm tracking-widest"
+        role="status"
+        aria-live="polite"
+      >
         <span className="x-pulse">CONNECTING…</span>
       </div>
     );
   }
   if (!user) {
-    // Preserve the ?add=PIN so after auth we can auto-start the chat
+    // Preserve the ?add=PIN so after auth we can auto-start the chat.
     const add = sp.get("add");
-    if (add) {
-      try {
-        localStorage.setItem("xenon_pending_add", add.toUpperCase());
-      } catch {
-        /* noop */
-      }
-    }
+    if (add) safeSet("xenon_pending_add", add.toUpperCase());
     return <Navigate to="/auth" replace />;
   }
   return children;
@@ -79,45 +87,54 @@ function Guest({ children }) {
 
 function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <PhoneFrame>
-          <Routes>
-            <Route
-              path="/auth"
-              element={
-                <Guest>
-                  <AuthPage />
-                </Guest>
-              }
-            />
-            <Route
-              path="/"
-              element={
-                <Protected>
-                  <MessengerPage />
-                </Protected>
-              }
-            />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </PhoneFrame>
-        <Toaster />
-      </AuthProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <AuthProvider>
+          <PhoneFrame>
+            <Routes>
+              <Route
+                path="/auth"
+                element={
+                  <Guest>
+                    <AuthPage />
+                  </Guest>
+                }
+              />
+              <Route
+                path="/"
+                element={
+                  <Protected>
+                    <MessengerPage />
+                  </Protected>
+                }
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </PhoneFrame>
+          <Toaster />
+        </AuthProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }
 
 function PhoneFrame({ children }) {
-  const [isDesktop, setIsDesktop] = React.useState(
-    typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches
+  const mediaQuery = `(min-width: ${DESKTOP_MIN_WIDTH_PX}px)`;
+  const [isDesktop, setIsDesktop] = useState(
+    typeof window !== "undefined" && window.matchMedia(mediaQuery).matches
   );
-  React.useEffect(() => {
-    const m = window.matchMedia("(min-width: 900px)");
-    const h = (e) => setIsDesktop(e.matches);
-    m.addEventListener("change", h);
-    return () => m.removeEventListener("change", h);
-  }, []);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const m = window.matchMedia(mediaQuery);
+    const handler = (e) => setIsDesktop(e.matches);
+    // Safari < 14 uses the legacy addListener API.
+    if (m.addEventListener) {
+      m.addEventListener("change", handler);
+      return () => m.removeEventListener("change", handler);
+    }
+    m.addListener(handler);
+    return () => m.removeListener(handler);
+  }, [mediaQuery]);
 
   if (!isDesktop) return <div className="phone-viewport">{children}</div>;
 

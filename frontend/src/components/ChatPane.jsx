@@ -1,11 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, BACKEND_URL, getToken } from "@/lib/api";
-import {
-  decryptMessage,
-  decryptMessageToBytes,
-  encryptBytesForRecipients,
-  encryptForRecipients,
-} from "@/lib/crypto";
+import { api, formatApiErrorDetail } from "@/lib/api";
+import { decryptMessage, encryptForRecipients } from "@/lib/crypto";
+import { logger } from "@/lib/logger";
 import { Avatar, convDisplayName } from "@/components/Sidebar";
 import Composer from "@/components/Composer";
 import MessageBubble from "@/components/MessageBubble";
@@ -51,7 +47,7 @@ export default function ChatPane({
 
   // Load messages when conv changes
   useEffect(() => {
-    if (!conv) return;
+    if (!conv) return undefined;
     let cancelled = false;
     (async () => {
       setLoading(true);
@@ -59,6 +55,11 @@ export default function ChatPane({
         const { data } = await api.get(`/conversations/${conv.id}/messages`);
         if (cancelled) return;
         setMessages(data);
+      } catch (err) {
+        if (!cancelled) {
+          logger.warn("api", "load messages failed", err?.response?.status);
+          toast("Couldn't load messages", "error");
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -68,41 +69,51 @@ export default function ChatPane({
     };
   }, [conv?.id]);
 
-  // Decrypt messages when they change or privateKey ready
+  // Decrypt messages in parallel as they arrive. Running Promise.all avoids
+  // blocking the UI on a serial per-message await loop when a chat has many
+  // messages, and `alreadyDecrypted` prevents redoing work we've already done.
   useEffect(() => {
-    if (!privateKey || messages.length === 0) return;
+    if (!privateKey || messages.length === 0) return undefined;
     let cancelled = false;
+
+    const pending = messages.filter((m) => plaintextMap[m.id] === undefined);
+    if (pending.length === 0) return undefined;
+
     (async () => {
-      const out = { ...plaintextMap };
-      let changed = false;
-      for (const m of messages) {
-        if (out[m.id] !== undefined) continue;
-        try {
+      const results = await Promise.all(
+        pending.map(async (m) => {
           if (m.kind === "text") {
-            const txt = await decryptMessage(m, user.id, privateKey);
-            out[m.id] = txt;
-          } else if (m.kind === "image" || m.kind === "file" || m.kind === "voice") {
-            // For attachments, decrypt a small caption if ciphertext is non-empty
+            try {
+              return [m.id, await decryptMessage(m, user.id, privateKey)];
+            } catch (err) {
+              logger.warn("crypto", `decrypt failed for ${m.id}`, err?.message);
+              return [m.id, "[Cannot decrypt on this device]"];
+            }
+          }
+          if (m.kind === "image" || m.kind === "file" || m.kind === "voice") {
+            // Attachments have an optional encrypted caption/filename.
             try {
               const txt = await decryptMessage(m, user.id, privateKey);
-              out[m.id] = txt || "";
+              return [m.id, txt || ""];
             } catch {
-              out[m.id] = "";
+              return [m.id, ""];
             }
-          } else {
-            out[m.id] = "";
           }
-          changed = true;
-        } catch (e) {
-          out[m.id] = "[Cannot decrypt on this device]";
-          changed = true;
-        }
-      }
-      if (!cancelled && changed) setPlaintextMap(out);
+          return [m.id, ""];
+        })
+      );
+      if (cancelled) return;
+      setPlaintextMap((prev) => {
+        const next = { ...prev };
+        for (const [id, txt] of results) next[id] = txt;
+        return next;
+      });
     })();
+
     return () => {
       cancelled = true;
     };
+    // plaintextMap intentionally omitted — including it would cause a loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages, privateKey, user.id]);
 
@@ -118,7 +129,9 @@ export default function ChatPane({
         });
         // mark read if sender is not me
         if (evt.message.sender_id !== user.id) {
-          api.post(`/conversations/${conv.id}/read`).catch(() => {});
+          api.post(`/conversations/${conv.id}/read`).catch((err) => {
+            logger.info("api", "mark-read failed", err?.response?.status);
+          });
         }
       } else if (evt.type === "message.read") {
         setMessages((prev) =>
@@ -148,7 +161,10 @@ export default function ChatPane({
     async (text) => {
       if (!conv || !text.trim()) return;
       try {
-        const { ciphertext, iv, encrypted_keys } = await encryptForRecipients(text, recipients);
+        const { ciphertext, iv, encrypted_keys } = await encryptForRecipients(
+          text,
+          recipients
+        );
         const { data: msg } = await api.post(`/conversations/${conv.id}/messages`, {
           ciphertext,
           iv,
@@ -159,8 +175,9 @@ export default function ChatPane({
           prev.find((m) => m.id === msg.id) ? prev : [...prev, msg]
         );
         setPlaintextMap((prev) => ({ ...prev, [msg.id]: text }));
-      } catch (e) {
-        toast(e.response?.data?.detail || "Failed to send", "error");
+      } catch (err) {
+        logger.warn("api", "send text failed", err?.response?.status);
+        toast(formatApiErrorDetail(err?.response?.data?.detail) || "Failed to send", "error");
       }
     },
     [conv, recipients]
@@ -170,15 +187,16 @@ export default function ChatPane({
     async (file, kind, extra = {}) => {
       if (!conv) return;
       try {
-        // Step 1: upload plaintext file (server stores bytes; real E2E would encrypt the bytes
-        // before upload with an AES key wrapped to recipients. For V1 attachments are stored
-        // plaintext on server but messages still reference them with E2E-encrypted metadata.)
+        // Step 1: upload the file bytes. NOTE: attachments are currently stored
+        // as plaintext on the server; only the caption/filename in the message
+        // itself is end-to-end encrypted. See README for the upgrade path.
         const fd = new FormData();
         fd.append("file", file, file.name || `upload.${kind}`);
         const { data: up } = await api.post("/uploads", fd, {
           headers: { "Content-Type": "multipart/form-data" },
         });
-        // Step 2: E2E-encrypt a small caption (file name) + meta
+
+        // Step 2: E2E-encrypt a small caption (file name) for recipients.
         const caption = file.name || "";
         const { ciphertext, iv, encrypted_keys } = await encryptForRecipients(
           caption,
@@ -198,8 +216,9 @@ export default function ChatPane({
           prev.find((m) => m.id === msg.id) ? prev : [...prev, msg]
         );
         setPlaintextMap((prev) => ({ ...prev, [msg.id]: caption }));
-      } catch (e) {
-        toast(e.response?.data?.detail || "Upload failed", "error");
+      } catch (err) {
+        logger.warn("api", "send attachment failed", err?.response?.status);
+        toast(formatApiErrorDetail(err?.response?.data?.detail) || "Upload failed", "error");
       }
     },
     [conv, recipients]
@@ -212,9 +231,12 @@ export default function ChatPane({
         disappearing_seconds: seconds,
       });
       onConversationUpdated?.();
-      toast(seconds === 0 ? "Disappearing off" : `Disappearing in ${secondsLabel(seconds)}`);
+      toast(
+        seconds === 0 ? "Disappearing off" : `Disappearing in ${secondsLabel(seconds)}`
+      );
       setMenuOpen(false);
-    } catch {
+    } catch (err) {
+      logger.warn("api", "set disappearing failed", err?.response?.status);
       toast("Failed to update", "error");
     }
   };

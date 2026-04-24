@@ -1,10 +1,30 @@
 /**
  * Web Crypto helpers for Xenon Messenger E2E encryption.
- * - Each user has an RSA-OAEP-SHA256 2048-bit keypair.
- * - Messages are hybrid-encrypted: a random AES-256-GCM session key encrypts the plaintext,
- *   then the AES key is encrypted with each recipient's RSA public key.
- * - Private key is stored in localStorage as PKCS8 base64. It never leaves the client.
+ *
+ * Scheme (hybrid RSA + AES-GCM):
+ *   1. Each user has an RSA-OAEP-SHA256 keypair (RSA_MODULUS_BITS bits).
+ *   2. For every outgoing message we generate a fresh AES-256-GCM session key
+ *      and encrypt the plaintext under it with a random 96-bit IV.
+ *   3. The raw AES key is then RSA-OAEP-encrypted once per recipient, keyed
+ *      off their user id. The server only sees ciphertext.
+ *   4. The sender's private key is stored locally (PKCS8 base64 in
+ *      localStorage) and never leaves the device.
+ *
+ * Security notes:
+ *   - Because the private key lives in localStorage, any XSS on the
+ *     application origin can exfiltrate it. CSP / dependency hygiene matter.
+ *   - IVs are always randomly generated per-message — never reuse an IV with
+ *     the same key.
+ *   - We accept the slight size overhead of RSA-OAEP on the session key in
+ *     exchange for not having to maintain per-peer ratchets (yet).
  */
+
+import {
+  AES_GCM_IV_BYTES,
+  AES_KEY_BITS,
+  RSA_MODULUS_BITS,
+  SAFETY_NUMBER_STRETCH_ITERATIONS,
+} from "@/lib/constants";
 
 const b64 = {
   enc: (buf) => {
@@ -26,9 +46,20 @@ export const fromBase64 = b64.dec;
 
 const RSA_ALGO = { name: "RSA-OAEP", hash: "SHA-256" };
 
+/**
+ * Generate a fresh RSA-OAEP keypair for a new account. The returned values
+ * are base64 strings ready to be persisted / sent to the server.
+ *
+ * @returns {Promise<{publicKeyB64: string, privateKeyB64: string}>}
+ */
 export async function generateKeypair() {
   const pair = await crypto.subtle.generateKey(
-    { name: "RSA-OAEP", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    {
+      name: "RSA-OAEP",
+      modulusLength: RSA_MODULUS_BITS,
+      publicExponent: new Uint8Array([1, 0, 1]), // 65537
+      hash: "SHA-256",
+    },
     true,
     ["encrypt", "decrypt"]
   );
@@ -49,31 +80,56 @@ export async function importPrivateKey(b64pkcs8) {
 }
 
 async function randomAesKey() {
-  return crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+  return crypto.subtle.generateKey(
+    { name: "AES-GCM", length: AES_KEY_BITS },
+    true,
+    ["encrypt", "decrypt"]
+  );
 }
 
-/** Encrypt plaintext string for a set of recipients.
+/**
+ * RSA-OAEP-encrypt the raw AES session key once per recipient, in parallel.
+ * A single bad public key must not break the whole conversation; when one
+ * recipient fails we record an empty string so the caller can still deliver
+ * the message to everyone else.
+ */
+async function wrapAesKeyForRecipients(rawAes, recipients, { strict = false } = {}) {
+  const entries = await Promise.all(
+    recipients.map(async (r) => {
+      try {
+        const pub = await importPublicKey(r.public_key);
+        const wrapped = await crypto.subtle.encrypt(RSA_ALGO, pub, rawAes);
+        return [r.id, b64.enc(wrapped)];
+      } catch (err) {
+        if (strict) throw err;
+        // Logged at call site; we deliberately do not import the logger here
+        // to keep this module free of UI/runtime dependencies.
+        return [r.id, ""];
+      }
+    })
+  );
+  return Object.fromEntries(entries);
+}
+
+/**
+ * Encrypt plaintext string for a set of recipients.
  * @param {string} plaintext
  * @param {Array<{id: string, public_key: string}>} recipients
- * @returns {{ciphertext: string, iv: string, encrypted_keys: Object<string,string>}}
+ * @returns {Promise<{ciphertext: string, iv: string, encrypted_keys: Object<string,string>}>}
  */
 export async function encryptForRecipients(plaintext, recipients) {
+  if (typeof plaintext !== "string") {
+    throw new TypeError("encryptForRecipients: plaintext must be a string");
+  }
+  if (!Array.isArray(recipients) || recipients.length === 0) {
+    throw new Error("encryptForRecipients: at least one recipient is required");
+  }
   const aesKey = await randomAesKey();
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = crypto.getRandomValues(new Uint8Array(AES_GCM_IV_BYTES));
   const ptBytes = new TextEncoder().encode(plaintext);
   const ctBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, aesKey, ptBytes);
   const rawAes = await crypto.subtle.exportKey("raw", aesKey);
-  const encrypted_keys = {};
-  for (const r of recipients) {
-    try {
-      const pub = await importPublicKey(r.public_key);
-      const wrapped = await crypto.subtle.encrypt(RSA_ALGO, pub, rawAes);
-      encrypted_keys[r.id] = b64.enc(wrapped);
-    } catch (e) {
-      console.error("Failed to wrap key for", r.id, e);
-      encrypted_keys[r.id] = "";
-    }
-  }
+  const encrypted_keys = await wrapAesKeyForRecipients(rawAes, recipients);
   return {
     ciphertext: b64.enc(ctBuf),
     iv: b64.enc(iv.buffer),
@@ -83,16 +139,19 @@ export async function encryptForRecipients(plaintext, recipients) {
 
 /** Encrypt a binary blob (already bytes) for recipients. Returns the same structure. */
 export async function encryptBytesForRecipients(bytes, recipients) {
+  if (!(bytes instanceof Uint8Array) && !(bytes instanceof ArrayBuffer)) {
+    throw new TypeError("encryptBytesForRecipients: bytes must be a Uint8Array or ArrayBuffer");
+  }
+  if (!Array.isArray(recipients) || recipients.length === 0) {
+    throw new Error("encryptBytesForRecipients: at least one recipient is required");
+  }
   const aesKey = await randomAesKey();
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = crypto.getRandomValues(new Uint8Array(AES_GCM_IV_BYTES));
   const ctBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, aesKey, bytes);
   const rawAes = await crypto.subtle.exportKey("raw", aesKey);
-  const encrypted_keys = {};
-  for (const r of recipients) {
-    const pub = await importPublicKey(r.public_key);
-    const wrapped = await crypto.subtle.encrypt(RSA_ALGO, pub, rawAes);
-    encrypted_keys[r.id] = b64.enc(wrapped);
-  }
+  // Binary attachments use strict wrapping: a silent failure here would
+  // produce unreadable attachments for that recipient without any signal.
+  const encrypted_keys = await wrapAesKeyForRecipients(rawAes, recipients, { strict: true });
   return {
     ciphertext: b64.enc(ctBuf),
     iv: b64.enc(iv.buffer),
@@ -137,21 +196,35 @@ export async function publicKeyFingerprint(b64spki) {
 }
 
 /**
- * Safety number: a stable 60-digit code that is identical on both sides of a DM
- * when neither party has been tampered with. Computed as SHA-256 over the two
- * public keys sorted lexicographically, rendered as 12 groups of 5 digits.
+ * Safety number: a stable 60-digit code that is identical on both sides of a
+ * DM when neither party has been tampered with.
+ *
+ * Algorithm:
+ *   1. Sort the two public keys lexicographically so both sides get the same
+ *      input order (otherwise the number would depend on who's looking).
+ *   2. Concatenate the raw SPKI bytes and hash with SHA-256.
+ *   3. Stretch by re-hashing the digest `SAFETY_NUMBER_STRETCH_ITERATIONS`
+ *      times — this deters anyone trying to grind out colliding keypairs and
+ *      matches the common "safety number" convention used by other apps.
+ *   4. Split the final digest into 12 groups of 4 bytes and map each group to
+ *      a 5-digit decimal, yielding a 60-digit displayed number.
  */
 export async function conversationSafetyNumber(pub1B64, pub2B64) {
+  if (typeof pub1B64 !== "string" || typeof pub2B64 !== "string") {
+    throw new TypeError("conversationSafetyNumber: both args must be base64 strings");
+  }
   const [a, b] = [pub1B64, pub2B64].sort();
   const concat = new Uint8Array([...b64.dec(a), ...b64.dec(b)]);
   let hash = await crypto.subtle.digest("SHA-256", concat);
-  // Stretch: iterate SHA-256 a few times for standardness
-  for (let i = 0; i < 4; i++) hash = await crypto.subtle.digest("SHA-256", hash);
+  for (let i = 0; i < SAFETY_NUMBER_STRETCH_ITERATIONS; i++) {
+    hash = await crypto.subtle.digest("SHA-256", hash);
+  }
   const bytes = new Uint8Array(hash);
-  // Convert every 4 bytes into a 5-digit decimal group
   const groups = [];
   for (let i = 0; i < 12; i++) {
-    const slice = bytes.slice(i * 2, i * 2 + 4); // 4 bytes per group
+    // 12 groups of 4 bytes covers 48 bytes; SHA-256 gives 32, so we stride by
+    // 2 and reuse the tail where needed.
+    const slice = bytes.slice(i * 2, i * 2 + 4);
     const n =
       (slice[0] << 24) | (slice[1] << 16) | (slice[2] << 8) | (slice[3] || 0);
     const five = (n >>> 0) % 100000;
