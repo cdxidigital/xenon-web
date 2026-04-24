@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from "react";
 import Dialog from "@/components/Dialog";
+import QRScanner from "@/components/QRScanner";
 import { api, formatApiErrorDetail } from "@/lib/api";
+import { extractPin } from "@/lib/pinFromUrl";
 import { toast } from "@/components/Toaster";
 import { Avatar } from "@/components/Sidebar";
-import { MessageSquarePlus, UserPlus } from "lucide-react";
+import { MessageSquarePlus, UserPlus, QrCode } from "lucide-react";
 
 export default function NewChatDialog({ user, onClose, onCreated }) {
   const [pin, setPin] = useState("");
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [scanning, setScanning] = useState(false);
 
   useEffect(() => {
     api.get("/contacts").then((r) => setContacts(r.data)).catch(() => {});
@@ -31,6 +34,24 @@ export default function NewChatDialog({ user, onClose, onCreated }) {
     if (pin.length !== 8) return;
     startDM(pin.toUpperCase());
   };
+
+  const handleScan = (text) => {
+    const found = extractPin(text);
+    if (!found) {
+      toast("Not a Xenon QR", "error");
+      return;
+    }
+    setScanning(false);
+    startDM(found);
+  };
+
+  if (scanning) {
+    return (
+      <Dialog title="Scan a Xenon QR" onClose={() => setScanning(false)} testid="new-chat-scan-dialog">
+        <QRScanner onResult={handleScan} onCancel={() => setScanning(false)} />
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog title="Start a new chat" onClose={onClose} testid="new-chat-dialog">
@@ -59,6 +80,15 @@ export default function NewChatDialog({ user, onClose, onCreated }) {
               <MessageSquarePlus className="w-4 h-4" />
             </button>
           </div>
+          <button
+            type="button"
+            className="mt-2 w-full x-btn x-btn-secondary"
+            onClick={() => setScanning(true)}
+            data-testid="new-chat-scan-btn"
+          >
+            <QrCode className="w-4 h-4" />
+            Scan a QR instead
+          </button>
         </div>
       </form>
 

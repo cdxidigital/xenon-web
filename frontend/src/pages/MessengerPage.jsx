@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/App";
 import { api, getToken, openWS } from "@/lib/api";
 import { importPrivateKey } from "@/lib/crypto";
+import { extractPin } from "@/lib/pinFromUrl";
 import Sidebar from "@/components/Sidebar";
 import ChatPane from "@/components/ChatPane";
 import ProfileDialog from "@/components/ProfileDialog";
@@ -24,10 +25,16 @@ export default function MessengerPage() {
   const messageListenersRef = useRef(new Set()); // chat pane subscribes to ws events
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Handle ?add=PIN deep link (QR scan) — auto-create a DM once ready
+  // Handle deep links: ?add=PIN (QR scan), ?action=new-chat|my-qr (PWA shortcuts),
+  // ?shared=1&text=... (PWA share target, scan the shared text for a PIN)
   const pendingAddRef = useRef(null);
   useEffect(() => {
     const q = searchParams.get("add");
+    const action = searchParams.get("action");
+    const shared = searchParams.get("shared");
+    const sharedText =
+      searchParams.get("text") || searchParams.get("url") || searchParams.get("title");
+
     const stored = (() => {
       try {
         return localStorage.getItem("xenon_pending_add");
@@ -35,10 +42,20 @@ export default function MessengerPage() {
         return null;
       }
     })();
-    const pin = (q || stored || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+
+    let candidate = q || stored || "";
+    if (shared && sharedText) {
+      const found = extractPin(sharedText);
+      if (found) candidate = found;
+    }
+    const pin = candidate.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
     if (pin && pin.length === 8 && pin !== user.pin) {
       pendingAddRef.current = pin;
     }
+
+    if (action === "new-chat") setDialog("new-chat");
+    else if (action === "my-qr") setDialog("profile");
+
     if (stored) {
       try {
         localStorage.removeItem("xenon_pending_add");
@@ -46,8 +63,10 @@ export default function MessengerPage() {
         /* noop */
       }
     }
-    if (q) {
-      searchParams.delete("add");
+    if (q || action || shared) {
+      ["add", "action", "shared", "text", "url", "title"].forEach((k) =>
+        searchParams.delete(k)
+      );
       setSearchParams(searchParams, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -195,6 +214,22 @@ export default function MessengerPage() {
       );
     }
   }, [activeId, conversations]);
+
+  // Update home-screen app badge with total unread (PWA Badge API)
+  useEffect(() => {
+    const total = conversations.reduce((s, c) => s + (c.unread_count || 0), 0);
+    try {
+      if ("setAppBadge" in navigator) {
+        if (total > 0) navigator.setAppBadge(total);
+        else navigator.clearAppBadge?.();
+      }
+    } catch {
+      /* unsupported */
+    }
+    if (typeof document !== "undefined") {
+      document.title = total > 0 ? `(${total}) Xenon` : "Xenon — Encrypted Messenger";
+    }
+  }, [conversations]);
 
   const activeConv = useMemo(
     () => conversations.find((c) => c.id === activeId) || null,

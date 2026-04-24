@@ -135,3 +135,27 @@ export async function publicKeyFingerprint(b64spki) {
     .join(":");
   return hex;
 }
+
+/**
+ * Safety number: a stable 60-digit code that is identical on both sides of a DM
+ * when neither party has been tampered with. Computed as SHA-256 over the two
+ * public keys sorted lexicographically, rendered as 12 groups of 5 digits.
+ */
+export async function conversationSafetyNumber(pub1B64, pub2B64) {
+  const [a, b] = [pub1B64, pub2B64].sort();
+  const concat = new Uint8Array([...b64.dec(a), ...b64.dec(b)]);
+  let hash = await crypto.subtle.digest("SHA-256", concat);
+  // Stretch: iterate SHA-256 a few times for standardness
+  for (let i = 0; i < 4; i++) hash = await crypto.subtle.digest("SHA-256", hash);
+  const bytes = new Uint8Array(hash);
+  // Convert every 4 bytes into a 5-digit decimal group
+  const groups = [];
+  for (let i = 0; i < 12; i++) {
+    const slice = bytes.slice(i * 2, i * 2 + 4); // 4 bytes per group
+    const n =
+      (slice[0] << 24) | (slice[1] << 16) | (slice[2] << 8) | (slice[3] || 0);
+    const five = (n >>> 0) % 100000;
+    groups.push(String(five).padStart(5, "0"));
+  }
+  return groups.join(" ");
+}

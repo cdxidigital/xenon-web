@@ -2,6 +2,14 @@
   "short_name": "Xenon",
   "name": "Xenon — Encrypted Messenger",
   "description": "BBM-style end-to-end encrypted messenger.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#F5A524",
+  "background_color": "#09090B",
+  "categories": ["social", "communication"],
   "icons": [
     {
       "src": "icon-192.png",
@@ -16,10 +24,32 @@
       "purpose": "any maskable"
     }
   ],
-  "start_url": ".",
-  "scope": "/",
-  "display": "standalone",
-  "orientation": "portrait-primary",
-  "theme_color": "#F5A524",
-  "background_color": "#09090B"
+  "shortcuts": [
+    {
+      "name": "New chat",
+      "short_name": "New chat",
+      "description": "Start a new encrypted conversation",
+      "url": "/?action=new-chat",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Show my QR",
+      "short_name": "My QR",
+      "description": "Let friends scan your PIN",
+      "url": "/?action=my-qr",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192" }]
+    }
+  ],
+  "share_target": {
+    "action": "/?shared=1",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
+  "protocol_handlers": [
+    { "protocol": "web+xenon", "url": "/?%s" }
+  ]
 }

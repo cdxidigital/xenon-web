@@ -9,6 +9,7 @@ import {
 import { Avatar, convDisplayName } from "@/components/Sidebar";
 import Composer from "@/components/Composer";
 import MessageBubble from "@/components/MessageBubble";
+import SafetyNumberDialog from "@/components/SafetyNumberDialog";
 import { toast } from "@/components/Toaster";
 import {
   Shield,
@@ -18,6 +19,7 @@ import {
   Video,
   ArrowLeft,
   Users,
+  ShieldCheck,
 } from "lucide-react";
 
 const DISAPPEARING_OPTIONS = [
@@ -44,6 +46,7 @@ export default function ChatPane({
   const [plaintextMap, setPlaintextMap] = useState({}); // msgId → plaintext string
   const [loading, setLoading] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [showSafety, setShowSafety] = useState(false);
   const scrollRef = useRef(null);
 
   // Load messages when conv changes
@@ -308,6 +311,22 @@ export default function ChatPane({
                   {conv.disappearing_seconds === o.v && <span className="text-xs">✓</span>}
                 </button>
               ))}
+              {conv.type === "dm" && peer && (
+                <>
+                  <div className="h-px bg-white/5 my-1" />
+                  <button
+                    className="w-full text-left text-sm px-3 py-2 rounded-lg hover:bg-white/5 flex items-center gap-2 text-zinc-200"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowSafety(true);
+                    }}
+                    data-testid="verify-safety-btn"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-[#34D399]" />
+                    Verify safety number
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -371,6 +390,10 @@ export default function ChatPane({
         onTyping={onSendTyping}
         disabled={!privateKey}
       />
+
+      {showSafety && peer && (
+        <SafetyNumberDialog me={user} peer={peer} onClose={() => setShowSafety(false)} />
+      )}
     </>
   );
 }
