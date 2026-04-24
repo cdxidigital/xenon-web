@@ -3,43 +3,55 @@ import { useAuth } from "@/App";
 import { api, setSession, formatApiErrorDetail } from "@/lib/api";
 import { generateKeypair } from "@/lib/crypto";
 import { toast } from "@/components/Toaster";
-import { Copy, Check, Shield, KeyRound, LogIn, UserPlus, Sparkles } from "lucide-react";
+import { Copy, Check, Shield, KeyRound, LogIn, UserPlus, Sparkles, Lock, Timer } from "lucide-react";
 
 export default function AuthPage() {
   const [mode, setMode] = useState("register"); // register | login
   return (
     <div className="x-auth-bg min-h-screen flex items-center justify-center p-4 overflow-auto">
       <div className="w-full max-w-lg">
-        <div className="flex items-center gap-3 mb-10 justify-center">
-          <div className="w-10 h-10 rounded-xl bg-[#F5A524] flex items-center justify-center">
-            <Shield className="w-5 h-5 text-black" strokeWidth={2.5} />
+        <div className="flex items-center gap-3 mb-8 justify-center">
+          <div className="w-11 h-11 rounded-xl bg-[#F5A524] flex items-center justify-center shadow-[0_8px_24px_-10px_rgba(245,165,36,0.7)]">
+            <Shield className="w-[22px] h-[22px] text-black" strokeWidth={2.5} />
           </div>
           <div>
-            <div className="text-2xl font-semibold tracking-tight">XENON</div>
-            <div className="text-xs text-zinc-500 font-mono tracking-[0.25em] uppercase -mt-0.5">
+            <div className="text-2xl font-semibold tracking-tight leading-none">XENON</div>
+            <div className="text-[10px] text-zinc-500 font-mono tracking-[0.3em] uppercase mt-1">
               encrypted messenger
             </div>
           </div>
         </div>
 
         <div className="x-card p-6 sm:p-8" data-testid="auth-card">
-          <div className="flex gap-1 p-1 bg-[#09090B] border border-[#27272A]/70 rounded-xl mb-7">
+          <div
+            className="relative grid grid-cols-2 gap-1 p-1 bg-[#09090B] border border-white/5 rounded-xl mb-7"
+            role="tablist"
+          >
+            <span
+              aria-hidden="true"
+              className="absolute top-1 bottom-1 w-[calc(50%-4px)] bg-[#F5A524] rounded-lg transition-transform duration-200 ease-out shadow-[0_4px_14px_-6px_rgba(245,165,36,0.8)]"
+              style={{ transform: mode === "register" ? "translateX(0)" : "translateX(calc(100% + 4px))" }}
+            />
             <button
-              className={`flex-1 py-2.5 px-3 rounded-lg text-sm font-medium transition-colors ${
-                mode === "register" ? "bg-[#F5A524] text-black" : "text-zinc-400 hover:text-white"
+              className={`relative z-10 py-2.5 px-3 rounded-lg text-sm font-medium transition-colors ${
+                mode === "register" ? "text-black" : "text-zinc-400 hover:text-white"
               }`}
               onClick={() => setMode("register")}
               data-testid="tab-register"
+              role="tab"
+              aria-selected={mode === "register"}
             >
               <UserPlus className="w-4 h-4 inline mr-1.5 -mt-0.5" />
               Create identity
             </button>
             <button
-              className={`flex-1 py-2.5 px-3 rounded-lg text-sm font-medium transition-colors ${
-                mode === "login" ? "bg-[#F5A524] text-black" : "text-zinc-400 hover:text-white"
+              className={`relative z-10 py-2.5 px-3 rounded-lg text-sm font-medium transition-colors ${
+                mode === "login" ? "text-black" : "text-zinc-400 hover:text-white"
               }`}
               onClick={() => setMode("login")}
               data-testid="tab-login"
+              role="tab"
+              aria-selected={mode === "login"}
             >
               <LogIn className="w-4 h-4 inline mr-1.5 -mt-0.5" />
               Sign in
@@ -49,11 +61,26 @@ export default function AuthPage() {
           {mode === "register" ? <RegisterForm /> : <LoginForm />}
         </div>
 
-        <p className="text-center text-xs text-zinc-500 mt-6 max-w-sm mx-auto leading-relaxed">
-          End-to-end encrypted. Keys are generated in your browser and never leave this device.
+        <div className="mt-6 grid grid-cols-3 gap-2 max-w-md mx-auto">
+          <FeaturePill icon={<Lock className="w-3.5 h-3.5" />} label="E2E encrypted" />
+          <FeaturePill icon={<KeyRound className="w-3.5 h-3.5" />} label="Local keys" />
+          <FeaturePill icon={<Timer className="w-3.5 h-3.5" />} label="Vanishing msgs" />
+        </div>
+
+        <p className="text-center text-[11px] text-zinc-500 mt-5 max-w-sm mx-auto leading-relaxed">
+          Keys are generated in your browser and never leave this device.
           Write down your PIN — it&apos;s the only way you&apos;re found.
         </p>
       </div>
+    </div>
+  );
+}
+
+function FeaturePill({ icon, label }) {
+  return (
+    <div className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl bg-white/[0.02] border border-white/5 text-[11px] text-zinc-400">
+      <span className="text-[#F5A524]">{icon}</span>
+      <span className="truncate">{label}</span>
     </div>
   );
 }
@@ -104,14 +131,14 @@ function RegisterForm() {
 
   if (result) {
     return (
-      <div className="text-center" data-testid="register-success">
-        <div className="inline-flex items-center gap-2 text-xs font-medium text-[#34D399] bg-[#34D399]/10 px-3 py-1 rounded-full mb-5">
+      <div className="text-center x-scale-in" data-testid="register-success">
+        <div className="inline-flex items-center gap-2 text-[11px] font-medium tracking-wider uppercase text-[#34D399] bg-[#34D399]/10 border border-[#34D399]/20 px-3 py-1 rounded-full mb-6">
           <Sparkles className="w-3.5 h-3.5" />
           Identity created
         </div>
-        <div className="text-sm text-zinc-400 mb-2">Your PIN is</div>
+        <div className="text-xs text-zinc-500 tracking-[0.25em] uppercase mb-3">Your PIN</div>
         <div
-          className="x-pin text-4xl sm:text-5xl text-[#F5A524] select-all break-all mb-5"
+          className="x-pin text-4xl sm:text-5xl text-[#F5A524] select-all break-all mb-5 py-5 px-4 rounded-2xl border border-[#F5A524]/20 bg-[#F5A524]/[0.04] x-breathe"
           data-testid="generated-pin"
         >
           {result.user.pin}
@@ -121,12 +148,15 @@ function RegisterForm() {
           onClick={copyPin}
           data-testid="copy-pin-btn"
         >
-          {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+          {copied ? <Check className="w-4 h-4 text-[#34D399]" /> : <Copy className="w-4 h-4" />}
           {copied ? "Copied" : "Copy PIN"}
         </button>
-        <div className="bg-[#09090B] border border-[#27272A] rounded-xl p-4 text-left text-xs text-zinc-400 leading-relaxed mb-6">
-          <div className="text-[#F5A524] font-semibold mb-2">Save this PIN</div>
-          Your PIN is how friends find you. We can&apos;t recover it. If you lose it you lose the account.
+        <div className="bg-[#09090B] border border-white/5 rounded-xl p-4 text-left text-xs text-zinc-400 leading-relaxed mb-6 flex gap-3">
+          <Shield className="w-4 h-4 text-[#F5A524] flex-shrink-0 mt-0.5" />
+          <div>
+            <div className="text-[#F5A524] font-semibold mb-1">Save this PIN</div>
+            Your PIN is how friends find you. We can&apos;t recover it. If you lose it you lose the account.
+          </div>
         </div>
         <button
           className="x-btn x-btn-primary w-full"

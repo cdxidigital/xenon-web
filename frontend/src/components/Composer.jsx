@@ -8,6 +8,7 @@ export default function Composer({ onSendText, onSendAttachment, onTyping, disab
   const [text, setText] = useState("");
   const [showEmoji, setShowEmoji] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
   const imgInputRef = useRef(null);
   const fileInputRef = useRef(null);
   const typingTimerRef = useRef(null);
@@ -72,13 +73,13 @@ export default function Composer({ onSendText, onSendAttachment, onTyping, disab
     <div className="relative border-t border-white/5 bg-[#09090B] p-3" data-testid="composer">
       {showEmoji && (
         <div
-          className="absolute bottom-[64px] left-3 z-20 bg-[#18181B] border border-white/10 rounded-xl p-3 grid grid-cols-10 gap-1.5 shadow-xl max-w-[340px]"
+          className="absolute bottom-[64px] left-3 z-20 bg-[#18181B] border border-white/10 rounded-xl p-3 grid grid-cols-10 gap-1.5 shadow-2xl max-w-[340px] x-scale-in"
           data-testid="emoji-picker"
         >
           {EMOJIS.map((e) => (
             <button
               key={e}
-              className="w-7 h-7 rounded hover:bg-white/10 text-xl leading-none"
+              className="w-7 h-7 rounded hover:bg-white/10 text-xl leading-none transition-transform hover:scale-110"
               onClick={() => {
                 setText((t) => t + e);
                 setShowEmoji(false);
@@ -92,7 +93,7 @@ export default function Composer({ onSendText, onSendAttachment, onTyping, disab
 
       {menuOpen && (
         <div
-          className="absolute bottom-[64px] right-3 z-20 bg-[#18181B] border border-white/10 rounded-xl p-2 w-48 shadow-xl"
+          className="absolute bottom-[64px] right-3 z-20 bg-[#18181B] border border-white/10 rounded-xl p-2 w-48 shadow-2xl x-scale-in"
           data-testid="attach-menu"
         >
           <button
@@ -120,7 +121,14 @@ export default function Composer({ onSendText, onSendAttachment, onTyping, disab
         </div>
       )}
 
-      <div className="flex items-end gap-2 bg-[#18181B] border border-white/10 rounded-2xl p-2" data-testid="composer-input-wrap">
+      <div
+        className={`flex items-end gap-2 bg-[#18181B] rounded-2xl p-2 border transition-all ${
+          focused
+            ? "border-[#F5A524]/40 shadow-[0_0_0_3px_rgba(245,165,36,0.12)]"
+            : "border-white/10"
+        }`}
+        data-testid="composer-input-wrap"
+      >
         <button
           className="x-btn-icon !w-9 !h-9"
           onClick={() => {
@@ -146,7 +154,7 @@ export default function Composer({ onSendText, onSendAttachment, onTyping, disab
           <Smile className="w-[18px] h-[18px]" />
         </button>
         <textarea
-          className="flex-1 bg-transparent outline-none resize-none text-sm py-1.5 px-1 max-h-[120px] min-h-[24px] text-white placeholder:text-zinc-500"
+          className="flex-1 bg-transparent outline-none resize-none text-sm py-1.5 px-1 max-h-[120px] min-h-[24px] text-white placeholder:text-zinc-500 leading-relaxed"
           placeholder={disabled ? "Loading keys…" : "Type a message"}
           value={text}
           onChange={(e) => {
@@ -154,6 +162,8 @@ export default function Composer({ onSendText, onSendAttachment, onTyping, disab
             signalTyping();
           }}
           onKeyDown={onKeyDown}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           rows={1}
           disabled={disabled}
           data-testid="composer-input"
