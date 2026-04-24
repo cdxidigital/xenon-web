@@ -280,9 +280,16 @@ async def user_by_pin(pin: str, _user: dict = Depends(get_current_user)):
 @api_router.get("/contacts")
 async def list_contacts(user: dict = Depends(get_current_user)):
     rows = await db.contacts.find({"owner_id": user["id"]}, {"_id": 0}).to_list(500)
+    if not rows:
+        return []
+    contact_ids = [r["contact_id"] for r in rows]
+    users_list = await db.users.find(
+        {"id": {"$in": contact_ids}}, {"_id": 0}
+    ).to_list(500)
+    users_map = {u["id"]: u for u in users_list}
     out = []
     for r in rows:
-        c = await db.users.find_one({"id": r["contact_id"]}, {"_id": 0})
+        c = users_map.get(r["contact_id"])
         if c:
             out.append({**user_public(c), "added_at": r.get("added_at")})
     return out
@@ -363,7 +370,63 @@ async def list_conversations(user: dict = Depends(get_current_user)):
     rows = await db.conversations.find(
         {"members": user["id"]}, {"_id": 0}
     ).sort("last_message_at", -1).to_list(200)
-    return [await _serialize_conversation(c, user["id"]) for c in rows]
+    if not rows:
+        return []
+
+    # Batch fetch all unique members in one query
+    all_member_ids = list({m for c in rows for m in c["members"]})
+    users_list = await db.users.find(
+        {"id": {"$in": all_member_ids}}, {"_id": 0}
+    ).to_list(1000)
+    users_map = {u["id"]: u for u in users_list}
+
+    # Batch fetch last message per conversation via aggregation
+    conv_ids = [c["id"] for c in rows]
+    last_msgs_map: Dict[str, dict] = {}
+    async for row in db.messages.aggregate([
+        {"$match": {"conversation_id": {"$in": conv_ids}}},
+        {"$sort": {"created_at": -1}},
+        {"$group": {
+            "_id": "$conversation_id",
+            "kind": {"$first": "$kind"},
+            "sender_id": {"$first": "$sender_id"},
+            "created_at": {"$first": "$created_at"},
+        }},
+    ]):
+        last_msgs_map[row["_id"]] = {
+            "kind": row["kind"],
+            "sender_id": row["sender_id"],
+            "created_at": row["created_at"],
+        }
+
+    # Batch fetch unread counts per conversation via aggregation
+    unread_map: Dict[str, int] = {}
+    async for row in db.messages.aggregate([
+        {"$match": {
+            "conversation_id": {"$in": conv_ids},
+            "sender_id": {"$ne": user["id"]},
+            "read_by": {"$nin": [user["id"]]},
+        }},
+        {"$group": {"_id": "$conversation_id", "count": {"$sum": 1}}},
+    ]):
+        unread_map[row["_id"]] = row["count"]
+
+    out = []
+    for c in rows:
+        members_pub = [user_public(users_map[m]) for m in c["members"] if m in users_map]
+        out.append({
+            "id": c["id"],
+            "type": c["type"],
+            "name": c.get("name"),
+            "members": members_pub,
+            "admin_id": c.get("admin_id"),
+            "disappearing_seconds": c.get("disappearing_seconds", 0),
+            "created_at": c.get("created_at"),
+            "last_message_at": c.get("last_message_at"),
+            "last_message_preview": last_msgs_map.get(c["id"]),
+            "unread_count": unread_map.get(c["id"], 0),
+        })
+    return out
 
 
 @api_router.post("/conversations/dm")
