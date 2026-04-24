@@ -258,9 +258,18 @@ export default function ChatPane({
           <div className="text-[11px] text-zinc-500 flex items-center gap-2">
             {conv.type === "dm" ? (
               <>
-                <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? "bg-[#34D399]" : "bg-zinc-600"}`} />
-                {isOnline ? "Online" : "Offline"}
-                <span className="x-pin text-[10px] text-zinc-500">· {peer?.pin}</span>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isOnline
+                      ? "bg-[#34D399] shadow-[0_0_6px_rgba(52,211,153,0.6)]"
+                      : "bg-zinc-600"
+                  }`}
+                />
+                <span className={isOnline ? "text-[#34D399]" : ""}>
+                  {isOnline ? "Online" : "Offline"}
+                </span>
+                <span className="text-zinc-700">·</span>
+                <span className="x-pin text-[10px] text-zinc-500">{peer?.pin}</span>
               </>
             ) : (
               <>
@@ -269,7 +278,7 @@ export default function ChatPane({
               </>
             )}
             {conv.disappearing_seconds > 0 && (
-              <span className="flex items-center gap-1 text-[#F5A524]">
+              <span className="flex items-center gap-1 text-[#F5A524] ml-1">
                 <Timer className="w-3 h-3" /> {secondsLabel(conv.disappearing_seconds)}
               </span>
             )}
@@ -338,14 +347,25 @@ export default function ChatPane({
         data-testid="messages-list"
       >
         {loading && messages.length === 0 && (
-          <div className="text-center text-xs text-zinc-600 py-6">Loading…</div>
+          <div className="flex items-center justify-center gap-2 text-xs text-zinc-600 py-6">
+            <span className="x-typing-dot" />
+            <span className="x-typing-dot" />
+            <span className="x-typing-dot" />
+          </div>
         )}
         {!loading && messages.length === 0 && (
-          <div className="text-center text-sm text-zinc-500 py-10">
-            <Shield className="w-5 h-5 mx-auto mb-2 text-zinc-700" />
-            Messages in this chat are end-to-end encrypted.
-            <br />
-            Say hi to start the conversation.
+          <div className="text-center py-10 x-scale-in">
+            <div className="inline-flex items-center gap-2 text-[10px] font-mono tracking-[0.25em] uppercase text-zinc-600 border border-white/5 rounded-full px-3 py-1.5 bg-white/[0.02] mb-4">
+              <Shield className="w-3 h-3 text-[#F5A524]" />
+              End-to-end encrypted
+            </div>
+            <div className="text-sm text-zinc-400 font-medium">
+              Say hi to start the conversation.
+            </div>
+            <div className="text-xs text-zinc-600 mt-1">
+              Only you and{" "}
+              {conv.type === "dm" ? peer?.username || "them" : "the group"} can read these messages.
+            </div>
           </div>
         )}
         {messages.map((m, idx) => {
@@ -356,30 +376,39 @@ export default function ChatPane({
             conv.type === "group" &&
             !isMe &&
             (!prev || prev.sender_id !== m.sender_id);
+          const showDate = !prev || !isSameDay(prev.created_at, m.created_at);
           return (
-            <MessageBubble
-              key={m.id}
-              msg={m}
-              isMe={isMe}
-              sender={sender}
-              showHeader={showHeader}
-              plaintext={plaintextMap[m.id]}
-              privateKey={privateKey}
-              userId={user.id}
-              members={conv.members}
-            />
+            <React.Fragment key={m.id}>
+              {showDate && (
+                <div className="x-date-divider" data-testid={`date-${m.id}`}>
+                  <span>{fmtDay(m.created_at)}</span>
+                </div>
+              )}
+              <MessageBubble
+                msg={m}
+                isMe={isMe}
+                sender={sender}
+                showHeader={showHeader}
+                plaintext={plaintextMap[m.id]}
+                privateKey={privateKey}
+                userId={user.id}
+                members={conv.members}
+              />
+            </React.Fragment>
           );
         })}
         {someoneTyping && (
-          <div className="flex items-center gap-2 text-xs text-zinc-500 px-2 py-1">
-            <span className="inline-flex gap-1">
-              <span className="x-typing-dot" />
-              <span className="x-typing-dot" />
-              <span className="x-typing-dot" />
-            </span>
-            <span>
-              {typingNames(typing, conv, user.id)} typing…
-            </span>
+          <div className="flex items-center gap-2 x-enter">
+            <div className="inline-flex items-center gap-2 bg-[#18181B] border border-white/5 rounded-2xl rounded-tl-md px-3 py-2 shadow-sm">
+              <span className="inline-flex gap-1">
+                <span className="x-typing-dot" />
+                <span className="x-typing-dot" />
+                <span className="x-typing-dot" />
+              </span>
+              <span className="text-[11px] text-zinc-500">
+                {typingNames(typing, conv, user.id)} typing
+              </span>
+            </div>
           </div>
         )}
       </div>
@@ -415,23 +444,55 @@ function secondsLabel(s) {
   return `${s}s`;
 }
 
+function isSameDay(aIso, bIso) {
+  if (!aIso || !bIso) return false;
+  const a = new Date(aIso);
+  const b = new Date(bIso);
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+function fmtDay(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) return "Today";
+  const y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  if (
+    d.getFullYear() === y.getFullYear() &&
+    d.getMonth() === y.getMonth() &&
+    d.getDate() === y.getDate()
+  ) {
+    return "Yesterday";
+  }
+  return d.toLocaleDateString([], { weekday: "short", day: "2-digit", month: "short" });
+}
+
 function EmptyChatState() {
   return (
     <div className="flex-1 flex items-center justify-center p-8 text-center" data-testid="empty-chat">
-      <div className="max-w-md">
+      <div className="max-w-md x-scale-in">
         <div
-          className="w-20 h-20 rounded-2xl bg-[#18181B] border border-white/10 mx-auto mb-6 flex items-center justify-center"
+          className="w-20 h-20 rounded-2xl bg-[#18181B] border border-white/10 mx-auto mb-6 flex items-center justify-center shadow-[0_20px_40px_-20px_rgba(245,165,36,0.35)]"
         >
-          <Shield className="w-9 h-9 text-[#F5A524]" strokeWidth={1.5} />
+          <Shield className="w-9 h-9 text-[#F5A524] x-breathe rounded-full" strokeWidth={1.5} />
         </div>
-        <h2 className="text-2xl font-semibold tracking-tight mb-2">
+        <h2 className="text-2xl font-semibold tracking-tight mb-2 text-balance">
           Pick a conversation
         </h2>
-        <p className="text-sm text-zinc-500 max-w-sm mx-auto leading-relaxed">
+        <p className="text-sm text-zinc-500 max-w-sm mx-auto leading-relaxed text-pretty">
           Xenon encrypts every message on your device before it leaves. Only the people you chat with
           can read them.
         </p>
-        <div className="mt-7 inline-flex items-center gap-2 text-[11px] font-mono tracking-widest uppercase text-zinc-600 border border-white/5 rounded-full px-4 py-1.5">
+        <div className="mt-7 inline-flex items-center gap-2 text-[11px] font-mono tracking-[0.25em] uppercase text-zinc-600 border border-white/5 rounded-full px-4 py-1.5 bg-white/[0.02]">
           <Shield className="w-3 h-3" />
           RSA-2048 · AES-256-GCM
         </div>

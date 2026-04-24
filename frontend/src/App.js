@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
+import { Shield, Lock, Timer, KeyRound } from "lucide-react";
 import "@/App.css";
 import { api, clearSession, getStoredUser, getToken } from "@/lib/api";
 import AuthPage from "@/pages/AuthPage";
@@ -51,8 +52,13 @@ function Protected({ children }) {
   const [sp] = useSearchParams();
   if (user === null) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#09090B] text-zinc-500 font-mono text-sm tracking-widest">
-        <span className="x-pulse">CONNECTING…</span>
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#09090B] gap-3">
+        <div className="w-10 h-10 rounded-xl bg-[#F5A524]/10 border border-[#F5A524]/30 flex items-center justify-center x-breathe">
+          <Shield className="w-5 h-5 text-[#F5A524]" strokeWidth={2.5} />
+        </div>
+        <span className="x-pulse font-mono text-[11px] tracking-[0.35em] text-zinc-500">
+          CONNECTING
+        </span>
       </div>
     );
   }
@@ -125,20 +131,38 @@ function PhoneFrame({ children }) {
     <div className="desktop-stage">
       <div className="desktop-stage-inner">
         <div className="desktop-brand">
-          <div className="desktop-brand-tag">XENON / MOBILE</div>
-          <h1 className="desktop-brand-title">
+          <div className="desktop-brand-tag">XENON · MOBILE</div>
+          <h1 className="desktop-brand-title text-balance">
             Encrypted<br />
             by design.<br />
             <span style={{ color: "#F5A524" }}>Yours alone.</span>
           </h1>
-          <p className="desktop-brand-sub">
+          <p className="desktop-brand-sub text-pretty">
             A BBM-style end-to-end encrypted messenger. Your PIN is your identity, your keys
             never leave this device, and vanishing messages actually vanish.
           </p>
+          <div className="desktop-brand-features">
+            <div className="desktop-brand-feature">
+              <span className="desktop-brand-feature-dot"><Lock className="w-3 h-3" strokeWidth={2.5} /></span>
+              End-to-end encrypted by default · RSA-2048 · AES-256-GCM
+            </div>
+            <div className="desktop-brand-feature">
+              <span className="desktop-brand-feature-dot"><KeyRound className="w-3 h-3" strokeWidth={2.5} /></span>
+              Your private key stays on this device
+            </div>
+            <div className="desktop-brand-feature">
+              <span className="desktop-brand-feature-dot"><Timer className="w-3 h-3" strokeWidth={2.5} /></span>
+              Disappearing messages from 30s to 7 days
+            </div>
+            <div className="desktop-brand-feature">
+              <span className="desktop-brand-feature-dot"><Shield className="w-3 h-3" strokeWidth={2.5} /></span>
+              Safety numbers · QR handshake · Key backup
+            </div>
+          </div>
           <div className="desktop-brand-install">
             <div className="desktop-install-dot" />
             Tap the share button on your phone and choose
-            <strong> Add to Home Screen</strong> to install.
+            <strong>Add to Home Screen</strong> to install.
           </div>
         </div>
         <div className="phone-frame">

@@ -81,18 +81,21 @@ export default function Sidebar({
       <div className="px-5 pt-5 pb-3 flex items-center gap-3">
         <button
           onClick={onOpenProfile}
-          className="flex items-center gap-3 group text-left flex-1 min-w-0"
+          className="flex items-center gap-3 group text-left flex-1 min-w-0 rounded-xl p-1 -m-1 hover:bg-white/[0.03] transition-colors"
           data-testid="open-profile-btn"
         >
-          <Avatar name={user.username} color={user.avatar_color} size={40} />
+          <div className="relative">
+            <Avatar name={user.username} color={user.avatar_color} size={40} />
+            <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#34D399] border-2 border-[#09090B]" />
+          </div>
           <div className="min-w-0">
-            <div className="text-sm font-semibold truncate">{user.username}</div>
-            <div className="x-pin text-[11px] text-[#F5A524] truncate" data-testid="my-pin">
-              {user.pin}
+            <div className="text-sm font-semibold truncate leading-tight">{user.username}</div>
+            <div className="mt-0.5">
+              <span className="x-pin-chip text-[10px]" data-testid="my-pin">{user.pin}</span>
             </div>
           </div>
         </button>
-        <button className="x-btn-icon" onClick={onOpenProfile} data-testid="settings-btn" title="Settings">
+        <button className="x-btn-icon" onClick={onOpenProfile} data-testid="settings-btn" title="Settings" aria-label="settings">
           <Settings className="w-[18px] h-[18px]" />
         </button>
       </div>
@@ -174,7 +177,8 @@ export default function Sidebar({
           Sign out
         </button>
         <div className="flex-1" />
-        <div className="flex items-center gap-1.5 text-[10px] tracking-widest uppercase font-mono text-zinc-600">
+        <div className="flex items-center gap-1.5 text-[10px] tracking-[0.25em] uppercase font-mono text-zinc-600">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#34D399] shadow-[0_0_6px_rgba(52,211,153,0.6)]" />
           <Shield className="w-3 h-3" />
           E2E
         </div>
@@ -202,14 +206,21 @@ function ConvRow({ conv, active, onClick, myId, presence }) {
       : `📎 ${last.kind}`
     : "No messages yet";
 
+  const hasUnread = conv.unread_count > 0;
   return (
     <button
       onClick={onClick}
-      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl mb-0.5 transition-colors text-left ${
+      className={`group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl mb-0.5 transition-colors text-left ${
         active ? "bg-[#18181B]" : "hover:bg-white/[0.03]"
       }`}
       data-testid={`conv-row-${conv.id}`}
     >
+      {active && (
+        <span
+          aria-hidden="true"
+          className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 rounded-full bg-[#F5A524]"
+        />
+      )}
       <div className="relative">
         {conv.type === "group" ? (
           <div
@@ -223,31 +234,42 @@ function ConvRow({ conv, active, onClick, myId, presence }) {
         )}
         {conv.type === "dm" && (
           <span
-            className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#09090B] ${
-              isOnline ? "bg-[#34D399]" : "bg-[#3F3F46]"
+            className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#09090B] transition-colors ${
+              isOnline ? "bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.6)]" : "bg-[#3F3F46]"
             }`}
           />
         )}
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-sm truncate">{name}</span>
-          <span className="text-[10px] text-zinc-600 ml-auto flex-shrink-0">
+          <span className={`font-semibold text-sm truncate ${hasUnread ? "text-white" : "text-zinc-100"}`}>
+            {name}
+          </span>
+          <span
+            className={`text-[10px] ml-auto flex-shrink-0 font-mono tabular-nums ${
+              hasUnread ? "text-[#F5A524]" : "text-zinc-600"
+            }`}
+          >
             {fmtTime(conv.last_message_at)}
           </span>
         </div>
         <div className="flex items-center gap-2 mt-0.5">
-          <span className="text-xs text-zinc-500 truncate flex-1">{preview}</span>
-          {conv.unread_count > 0 && (
+          <span className={`text-xs truncate flex-1 ${hasUnread ? "text-zinc-300" : "text-zinc-500"}`}>
+            {preview}
+          </span>
+          {conv.disappearing_seconds > 0 && (
             <span
-              className="flex-shrink-0 bg-[#F5A524] text-black text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center"
+              className="flex-shrink-0 w-1.5 h-1.5 rounded-full bg-[#F5A524]"
+              title="Disappearing messages on"
+            />
+          )}
+          {hasUnread && (
+            <span
+              className="flex-shrink-0 bg-[#F5A524] text-black text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1.5 flex items-center justify-center shadow-[0_4px_10px_-4px_rgba(245,165,36,0.7)]"
               data-testid={`unread-${conv.id}`}
             >
               {conv.unread_count > 99 ? "99+" : conv.unread_count}
             </span>
-          )}
-          {conv.disappearing_seconds > 0 && (
-            <span className="flex-shrink-0 w-1.5 h-1.5 rounded-full bg-[#F5A524]" title="Disappearing messages on" />
           )}
         </div>
       </div>

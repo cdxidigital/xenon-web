@@ -87,16 +87,16 @@ export default function MessageBubble({ msg, isMe, sender, showHeader, plaintext
             <Content msg={msg} plaintext={plaintext} isMe={isMe} />
             <div
               className={`flex items-center gap-1.5 mt-1 text-[10px] ${
-                isMe ? "text-black/60" : "text-zinc-500"
+                isMe ? "text-black/55" : "text-zinc-500"
               } justify-end`}
             >
-              <span className="font-mono">{fmtTime(msg.created_at)}</span>
+              <span className="font-mono tabular-nums">{fmtTime(msg.created_at)}</span>
               {isMe && (
-                <span data-testid={`receipt-${msg.id}`}>
+                <span data-testid={`receipt-${msg.id}`} className={receipt === "read" ? "text-black/80" : ""}>
                   {receipt === "read" ? (
-                    <CheckCheck className="w-3.5 h-3.5" strokeWidth={2.5} />
+                    <CheckCheck className="w-[14px] h-[14px]" strokeWidth={2.75} />
                   ) : (
-                    <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
+                    <Check className="w-[14px] h-[14px]" strokeWidth={2.75} />
                   )}
                 </span>
               )}
