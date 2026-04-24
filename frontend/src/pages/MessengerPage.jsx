@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/App";
 import { api, getToken, openWS } from "@/lib/api";
 import { importPrivateKey } from "@/lib/crypto";
@@ -21,6 +22,36 @@ export default function MessengerPage() {
   const [dialog, setDialog] = useState(null); // 'profile'|'add-contact'|'new-chat'|'new-group'
   const wsRef = useRef(null);
   const messageListenersRef = useRef(new Set()); // chat pane subscribes to ws events
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Handle ?add=PIN deep link (QR scan) — auto-create a DM once ready
+  const pendingAddRef = useRef(null);
+  useEffect(() => {
+    const q = searchParams.get("add");
+    const stored = (() => {
+      try {
+        return localStorage.getItem("xenon_pending_add");
+      } catch {
+        return null;
+      }
+    })();
+    const pin = (q || stored || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+    if (pin && pin.length === 8 && pin !== user.pin) {
+      pendingAddRef.current = pin;
+    }
+    if (stored) {
+      try {
+        localStorage.removeItem("xenon_pending_add");
+      } catch {
+        /* noop */
+      }
+    }
+    if (q) {
+      searchParams.delete("add");
+      setSearchParams(searchParams, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Load private key from localStorage
   useEffect(() => {
@@ -55,6 +86,25 @@ export default function MessengerPage() {
   useEffect(() => {
     refreshConversations();
   }, [refreshConversations]);
+
+  // Once conversations are loaded, auto-open the pending "add by QR" DM
+  useEffect(() => {
+    const pin = pendingAddRef.current;
+    if (!pin) return;
+    pendingAddRef.current = null;
+    (async () => {
+      try {
+        const { data } = await api.post("/conversations/dm", { pin });
+        await refreshConversations();
+        setActiveId(data.id);
+        setShowMobileChat(true);
+      } catch {
+        /* silently ignore bad PIN */
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshConversations]);
+
 
   // Open WebSocket
   useEffect(() => {

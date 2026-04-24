@@ -64,7 +64,8 @@ The repo at `cdxidigital/xenon-encrypt` is empty, so we built the product from s
 
 ## Implemented (2026-01)
 - Web: PIN auth (register/login/logout), contact add by PIN with auto-reciprocation, 1-to-1 DMs, group chats, text messaging with E2E RSA+AES hybrid encryption, typing indicators, presence, read receipts (single/double check), disappearing messages with countdown, image attachments, file attachments, voice notes (MediaRecorder → WebM/Opus → playback with pseudo-waveform), profile dialog with PIN copy, responsive sidebar collapse on mobile, emoji picker, real-time via WebSocket.
-- Mobile (Expo): PIN auth, conversation list with pull-to-refresh, start DM by PIN, text messaging with server-relay (no native E2E yet), persistent session via SecureStore, dark Obsidian+Amber theme matching web, QR code onboarding.
+- **QR-code share sheet (iter 5)**: profile dialog now has a "Show QR" button that renders a giant SVG QR encoding `https://<host>/?add=<PIN>`. Native share-sheet on mobile, fallback to clipboard on desktop. Scanning the QR opens the web app with `?add=PIN`; if signed in, auto-creates the DM; if not, the PIN is held in localStorage and the DM opens right after sign-up/sign-in.
+- Mobile (Expo source in `/app/memory/MOBILE_APP_GUIDE.md`): PIN auth, conv list, basic chat, server-relay encryption placeholder.
 - Testing: 30/30 backend API tests passed, 95% frontend E2E coverage, only minor non-code issues flagged.
 
 ## Known non-blockers

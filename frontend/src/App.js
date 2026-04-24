@@ -1,10 +1,10 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import "@/App.css";
 import { api, clearSession, getStoredUser, getToken } from "@/lib/api";
 import AuthPage from "@/pages/AuthPage";
 import MessengerPage from "@/pages/MessengerPage";
-import Toaster from "@/components/Toaster";
+import Toaster, { toast } from "@/components/Toaster";
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
@@ -48,6 +48,7 @@ function AuthProvider({ children }) {
 
 function Protected({ children }) {
   const { user } = useAuth();
+  const [sp] = useSearchParams();
   if (user === null) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[#09090B] text-zinc-500 font-mono text-sm tracking-widest">
@@ -55,7 +56,18 @@ function Protected({ children }) {
       </div>
     );
   }
-  if (!user) return <Navigate to="/auth" replace />;
+  if (!user) {
+    // Preserve the ?add=PIN so after auth we can auto-start the chat
+    const add = sp.get("add");
+    if (add) {
+      try {
+        localStorage.setItem("xenon_pending_add", add.toUpperCase());
+      } catch {
+        /* noop */
+      }
+    }
+    return <Navigate to="/auth" replace />;
+  }
   return children;
 }
 
