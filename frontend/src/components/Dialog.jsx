@@ -14,13 +14,16 @@ export default function Dialog({ title, onClose, children, testid = "dialog" }) 
     <div
       className="x-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center p-4"
       data-testid={testid}
+      role="presentation"
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events
       onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={title || "dialog"}
     >
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events */}
       <div
         className="w-full max-w-md x-card p-5 x-scale-in"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title || "dialog"}
         onClick={(e) => e.stopPropagation()}
         data-testid={`${testid}-panel`}
       >
